@@ -219,12 +219,11 @@ void snow_material(float cover, vec3 stable, float exposure, float tracked, floa
 		return;
 	float wet = snow_cover.z;
 	float fresh = snow_cover.y;
-	// the white of new dry snow, greyer as it gets old and wet, darker still where the trains and the cars soil it
+	// the white of new dry snow, greyer as it gets old and wet
 	vec3 white = mix(vec3(0.80, 0.82, 0.86), vec3(0.70, 0.72, 0.75), (1.0 - fresh) * 0.6);
 	white = mix(white, vec3(0.52, 0.55, 0.58), wet * 0.7);
-	// the edge of the soiled snow broken up as the ploughs and the wind leave it, not along the texels of the maps
-	float soiled = smoothstep(0.1, 0.7, tracked + (snow_fbm(stable.xz * 0.8 + vec2(3.7, 1.9)) - 0.5) * 0.6) * step(0.001, tracked);
-	white = mix(white, vec3(0.42, 0.40, 0.37), soiled * 0.55);
+	// the snow over a track or a road (Tracked) is as white as the rest: nothing tells yet how much the trains and the cars have
+	// soiled it, and a grey kept on every track showed darker even under a fresh fall
 	// the crust the wind packs on the exposed places is a little greyer and glossier than the soft snow it piles in the lee
 	float crust = clamp(-exposure, 0.0, 1.0);
 	white *= mix(1.0, 0.94, crust);
