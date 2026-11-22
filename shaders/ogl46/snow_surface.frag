@@ -8,6 +8,7 @@ layout(location = 3) in vec4 f_pos;
 layout(location = 4) in vec4 f_clip_pos;
 layout(location = 5) in vec4 f_clip_future_pos;
 layout(location = 12) in vec4 f_snow;
+layout(location = 13) in float f_tracked;
 
 #include "common.glsl"
 
@@ -30,13 +31,9 @@ void main()
 	if ((f_snow.z < 0.35 + 0.3 * edge) || (depth < 0.05 + 0.08 * edge))
 		discard;
 
-	float exposure = f_snow.y;
-	float tracked = 0.0;
-	if (exposure > SNOW_TRACKED * 0.5)
-	{
-		tracked = 1.0;
-		exposure -= SNOW_TRACKED;
-	}
+	// the kind is the exposure with 4 more over a track (snow.glsl), both interpolated alike: what the track adds taken off
+	float tracked = clamp(f_tracked, 0.0, 1.0);
+	float exposure = f_snow.y - f_tracked * SNOW_TRACKED;
 	vec3 worldnormal = normalize(toworld * normalize(f_normal));
 	vec3 texturecolor = vec3(1.0);
 	float reflectivity = 0.0;

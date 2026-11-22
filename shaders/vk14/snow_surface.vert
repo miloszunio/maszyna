@@ -17,6 +17,9 @@ layout(location = 7) out vec4 UserData;
 // x: the depth, y: the kind (snow.glsl), z: 1 where the vertex is to be drawn, w: the height of the surface of the snow over the
 // camera, m
 layout(location = 12) out vec4 f_snow;
+// 1 over a track or a road, interpolated across the triangles, so the soiled snow of the track fades into the clean one beside
+// it instead of being cut along the triangles of the grid
+layout(location = 13) out float f_tracked;
 
 #include "common.glsl"
 #include "weather_common.glsl"
@@ -90,6 +93,7 @@ void collapse()
 	f_clip_future_pos = gl_Position;
 	UserData = vec4(0.0);
 	f_snow = vec4(0.0);
+	f_tracked = 0.0;
 }
 
 void main()
@@ -155,8 +159,9 @@ void main()
 	f_clip_pos = projection * f_pos;
 	f_clip_future_pos = (projection * future) * f_pos;
 	gl_Position = f_clip_pos;
-	UserData = vec4(0.0);
 	// the heated blades of a switch are a track like the rest here: the snow their heaters leave
 	float kind = (cell.w > SNOW_TRACKED + SNOW_HEATED * 0.5) ? cell.w - SNOW_HEATED : cell.w;
+	UserData = vec4(0.0);
+	f_tracked = (kind > SNOW_TRACKED * 0.5) ? 1.0 : 0.0;
 	f_snow = vec4(cell.y, kind, drawn, cell.x - sky_occlusion_origin.z);
 }
