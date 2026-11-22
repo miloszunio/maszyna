@@ -112,6 +112,8 @@ public:
         glm::vec3 color { 0.f };
         // added to the velocity of every particle born (the cloud of snow carried after its vehicle, m_snowwake), m/s, world axes
         glm::vec3 carried { 0.f };
+        // what the light of the particles is multiplied by
+        float brightness { 1.f };
     };
 // methods
     bool

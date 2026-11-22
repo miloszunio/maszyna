@@ -185,8 +185,9 @@ void gpu_particles::simulate_smoke(particle_manager &Particles, glm::dvec3 const
 		record.opacitychange = glm::vec4{state.opacitychange[0], state.opacitychange[1], state.opacitychange[2], 0.f};
 		record.motion = glm::vec4{state.rise, state.damping, state.risemin, state.carried.z};
 		record.settling = glm::vec4{state.settling, state.drag, state.settles ? 1.f : 0.f, state.fadein};
-		record.color = glm::vec4{glm::clamp(state.color, glm::vec3{0.f}, glm::vec3{1.f}), 0.f};
-		record.oldcolor = glm::vec4{glm::clamp(state.color * oldlight, glm::vec3{0.f}, glm::vec3{1.f}), 0.f};
+		// w of the colour: what the light of the particles is multiplied by (smoke_source::gpu_state::brightness)
+		record.color = glm::vec4{glm::clamp(state.color, glm::vec3{0.f}, glm::vec3{1.f}), state.brightness};
+		record.oldcolor = glm::vec4{glm::clamp(state.color * oldlight * state.brightness, glm::vec3{0.f}, glm::vec3{1.f}), 0.f};
 		if (pool.size > 0)
 		{
 			pool.head = (pool.head + spawns) % pool.size;
