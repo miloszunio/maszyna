@@ -481,12 +481,17 @@ void sky_occlusion::apply(tile_result &Result)
 	gpu_upload(x0, z0, px, Result.heights.data(), Result.occlusion.data());
 	if (false == Result.surface.empty())
 	{
-		gpu_upload_surface(x0, z0, px, Result.surface.data());
 		// kept for the snow on the tracks written into it as it changes
 		auto const tiletexels{static_cast<std::size_t>(px) * px};
-		std::copy(Result.surface.begin(), Result.surface.end(), m_surfaces.begin() + static_cast<std::size_t>(Result.slot) * tiletexels * 4);
+		auto *surface{m_surfaces.data() + static_cast<std::size_t>(Result.slot) * tiletexels * 4};
+		std::copy(Result.surface.begin(), Result.surface.end(), surface);
 		if (Result.trackrefs.size() == tiletexels)
 			std::copy(Result.trackrefs.begin(), Result.trackrefs.end(), m_trackrefs.begin() + static_cast<std::size_t>(Result.slot) * tiletexels);
+		// the snow on the tracks as it lies now: a tile gathered again (a switch thrown, a model shown or hidden by an event) came
+		// with none known, which the shaders take as the tracks filled up to the heads of the rails until the next update
+		if (Global.physics_snow && (false == EditorModeFlag))
+			write_track_snow(static_cast<std::size_t>(Result.slot));
+		gpu_upload_surface(x0, z0, px, surface);
 	}
 	++m_uploaded;
 }
@@ -496,7 +501,8 @@ void sky_occlusion::apply(tile_result &Result)
 float sky_occlusion::track_snow(track_ref const &Ref)
 {
 	auto const &track{*Ref.track};
-	auto const snow{static_cast<float>(track.snow_at(Ref.distance))};
+	// drawn as far as the wheels went, without the metre the physics allows around them
+	auto const snow{static_cast<float>(track.snow_at(Ref.distance, 0.0))};
 	return ((Ref.distance <= track.switch_blades()) && track.switch_heated()) ? HEATED_SNOW - snow : snow;
 }
 
@@ -513,39 +519,43 @@ void sky_occlusion::update_track_snow()
 	auto const tiletexels{static_cast<std::size_t>(px) * px};
 	for (std::size_t slot = 0; slot < m_slots.size(); ++slot)
 	{
-		if (m_slots[slot].state != slot_state::ready)
+		if ((m_slots[slot].state != slot_state::ready) || (false == write_track_snow(slot)))
 			continue;
-		auto changed{false};
-		auto *surface{m_surfaces.data() + slot * tiletexels * 4};
-		auto *refs{m_trackrefs.data() + slot * tiletexels};
-		for (std::size_t texel = 0; texel < tiletexels; ++texel)
-		{
-			auto &ref{refs[texel]};
-			if (ref.track == nullptr)
-				continue;
-			// a track the editor removed (it keeps the object, out of the scene): the snow kept down as before over it, until the
-			// changed signature of the tile has it gathered again without the track
-			if (ref.track->m_editorremoved)
-			{
-				ref = track_ref{};
-				surface[texel * 4 + 3] = NO_TRACK_SNOW;
-				changed = true;
-				continue;
-			}
-			// the snow lying on the track there, as the trains go through it (5 mm steps)
-			auto const snow{track_snow(ref)};
-			if (std::abs(snow - surface[texel * 4 + 3]) < 0.005f)
-				continue;
-			surface[texel * 4 + 3] = snow;
-			changed = true;
-		}
-		if (changed)
-		{
-			auto const index{static_cast<int>(slot)};
-			gpu_upload_surface((index % m_layout.tiles) * px, (index / m_layout.tiles) * px, px, surface);
-			++m_uploaded;
-		}
+		auto const index{static_cast<int>(slot)};
+		gpu_upload_surface((index % m_layout.tiles) * px, (index / m_layout.tiles) * px, px, m_surfaces.data() + slot * tiletexels * 4);
+		++m_uploaded;
 	}
+}
+
+bool sky_occlusion::write_track_snow(std::size_t const Slot)
+{
+	auto const px{m_layout.tile_texels};
+	auto const tiletexels{static_cast<std::size_t>(px) * px};
+	auto changed{false};
+	auto *surface{m_surfaces.data() + Slot * tiletexels * 4};
+	auto *refs{m_trackrefs.data() + Slot * tiletexels};
+	for (std::size_t texel = 0; texel < tiletexels; ++texel)
+	{
+		auto &ref{refs[texel]};
+		if (ref.track == nullptr)
+			continue;
+		// a track the editor removed (it keeps the object, out of the scene): the snow kept down as before over it, until the
+		// changed signature of the tile has it gathered again without the track
+		if (ref.track->m_editorremoved)
+		{
+			ref = track_ref{};
+			surface[texel * 4 + 3] = NO_TRACK_SNOW;
+			changed = true;
+			continue;
+		}
+		// the snow lying on the track there, as the trains go through it (5 mm steps)
+		auto const snow{track_snow(ref)};
+		if (std::abs(snow - surface[texel * 4 + 3]) < 0.005f)
+			continue;
+		surface[texel * 4 + 3] = snow;
+		changed = true;
+	}
+	return changed;
 }
 
 void sky_occlusion::update(scene::basic_region *Region, glm::dvec3 const &Camera, glm::vec3 const &Keylight)
