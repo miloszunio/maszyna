@@ -3,6 +3,7 @@
 // grass of the heightmap terrain (opengl46_grass): the parameters of the draw; the plants are made in grass_plant.glsl
 
 #include "common.glsl"
+#include "weather_common.glsl"
 
 // x, z: corner of the tile in the chunk, metres; y: side of the tile; w: blades of the tile where its densest kind is painted fully
 layout(location = 0) uniform vec4 grass_tile;

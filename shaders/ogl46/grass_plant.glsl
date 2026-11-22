@@ -375,6 +375,22 @@ void main()
 	// where the paint thins out the blades get shorter; a crop sown sparser stands as tall, only its edge is lower
 	int archetype = int(grass_head[kind].a + 0.5);
 	height *= mix(0.5, 1.0, clamp(density[kind] * (archetype == ARCHETYPE_BLADE ? 1.5 : 3.0), 0.0, 1.0));
+	// the snow lying buries the blades: within the maps of the drifts their surface does it, past them it has sunk into the ground
+	// (snow_surface.vert) and the terrain is only shaded white, so there the blades are shortened by the snow on the open flat
+	// ground, and the ones it covers aren't drawn: no green ring standing out of the snow between the maps and the end of the grass
+	if (snow_cover.x > 0.0)
+	{
+		bool mapped = (sky_occlusion_origin.w > 0.0) && (sky_occlusion_params.y > 0.5);
+		vec2 place = root.xz - grass_camera.xz;
+		float reach = max(abs(place.x - sky_occlusion_center.x), abs(place.y - sky_occlusion_center.y));
+		float past = mapped ? smoothstep(sky_occlusion_params.z * 0.8, sky_occlusion_params.z * 0.95, reach) : 1.0;
+		height -= snow_cover.x * past;
+		if (height < 0.02)
+		{
+			collapse();
+			return;
+		}
+	}
 	// the blades drawn further away stand for more of them, so they're wider (the crops as much as it takes to keep the
 	// field covered)
 	float width = shape.z * (0.8 + 0.4 * widthrandom) / pow(lod_thinning(kind, distance), grass_lods[kind].w);

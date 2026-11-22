@@ -3,6 +3,7 @@
 // grass of the heightmap terrain (vk14::grass_field): the parameters of the draw; the plants are made in grass_plant.glsl
 
 #include "common.glsl"
+#include "weather_common.glsl"
 
 // the parameters of the draw (the uniforms of the opengl renderer): those of the tile and of the frame in the push constants,
 // the kinds of the chunk in a table (vk14::grass_field)
