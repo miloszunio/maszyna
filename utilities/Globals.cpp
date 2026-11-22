@@ -2382,6 +2382,7 @@ global_settings::ConfigParse_gfx_sky( cParser &Parser, std::string_view const To
         if( ( level == "no" ) || ( level == "false" ) || ( level == "0" ) ) { gfx_snow = 0; }
         else if( ( level == "surfaces" ) || ( level == "1" ) ) { gfx_snow = 1; }
         else { gfx_snow = 2; } }
+    else if( Token == "gfx.snow.wake" ) { readswitch( gfx_snow_wake ); }
     else if( Token == "gfx.skyvisibility.fog" ) { readswitch( gfx_skyvisibility_fog ); }
     else if( Token == "gfx.skyvisibility.tunnels" ) { readswitch( gfx_skyvisibility_tunnels ); }
     else if( Token == "gfx.tunnelflags" ) { readswitch( gfx_tunnelflags ); }
@@ -2979,6 +2980,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
         std::array<char const *, 3> const snowlevels { "no", "surfaces", "drifts" };
         export_as_text( Output, "gfx.snow", std::string{ snowlevels[ static_cast<std::size_t>( std::clamp( gfx_snow, 0, 2 ) ) ] } );
     }
+    export_as_text( Output, "gfx.snow.wake", gfx_snow_wake );
     export_as_text( Output, "gfx.skyvisibility.fog", gfx_skyvisibility_fog );
     export_as_text( Output, "gfx.skyvisibility.tunnels", gfx_skyvisibility_tunnels );
     export_as_text( Output, "gfx.tunnelflags", gfx_tunnelflags );

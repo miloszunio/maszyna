@@ -656,6 +656,9 @@ struct global_settings {
     // the snow lying on the scenery (environment/snowcover.h): 0 none, 1 on the surfaces only, 2 with the drifts as a surface of their own
     // over the ground around the camera, worked out from the maps of gfx_skyvisibility (none without them); in the opengl 4.6 renderer
     int gfx_snow { 2 };
+    // gfx.snow.wake: the cloud of snow the vehicles throw up going through the loose snow on the tracks (vehicle/snowwake.h); only
+    // with gfx.snow and physics.snow on
+    bool gfx_snow_wake { true };
     bool gfx_skyvisibility_sun { true };
     bool gfx_skyvisibility_fog { true };
     // the occlusion only around the tracks with the tunnel flag (the geometry there makes the tunnel dark, the portals, the passage at
