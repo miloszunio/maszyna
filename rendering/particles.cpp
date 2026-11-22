@@ -546,14 +546,14 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     if( false == m_snowwaketemplate.has_value() ) {
         // fine powder, white, thrown up and around from the wheels, settling slowly back as the wind takes it
         cParser parser {
-            "spawn_rate: 160 "
-            "initializer: { min_inclination: 20 max_inclination: 85 min_velocity: 0.8 max_velocity: 2.2 "
-            "min_size: 0.25 max_size: 0.7 min_opacity: 0.35 max_opacity: 0.6 color: [ 236, 240, 246 ] } "
-            "size_change: { step: 0.9 min: 0.1 max: 6.0 } "
-            "opacity_change: { step: -0.22 min: 0.0 max: 1.0 } "
-            "terminal_velocity: -0.35 "
-            "drag: 1.4 "
-            "spread: 0.3 "
+            "spawn_rate: 240 "
+            "initializer: { min_inclination: 15 max_inclination: 85 min_velocity: 1.0 max_velocity: 2.8 "
+            "min_size: 0.4 max_size: 1.0 min_opacity: 0.45 max_opacity: 0.8 color: [ 236, 240, 246 ] } "
+            "size_change: { step: 1.2 min: 0.1 max: 8.0 } "
+            "opacity_change: { step: -0.12 min: 0.0 max: 1.0 } "
+            "terminal_velocity: -0.25 "
+            "drag: 1.2 "
+            "spread: 0.4 "
             "fade_in: 0.08 " };
         smoke_source source;
         source.deserialize( parser );
@@ -564,6 +564,8 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     m_sources.emplace_back( *m_snowwaketemplate );
     auto &source { m_sources.back() };
     source.initialize();
+    // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
+    source.m_max_particles = static_cast<std::size_t>( 3000.f * std::max( Global.SmokeFidelity, 0.25f ) );
     source.m_offset = Location;
     source.bind( Vehicle );
 }
