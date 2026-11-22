@@ -1641,12 +1641,16 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
 
     Track.snow = 0.0;
     Track.snow_density = 0.0;
+    m_snowahead = 0.0;
     if( false == Global.physics_snow ) { return; }
     auto const moving { std::abs( MoverParameters->V ) > 0.05 };
     for( auto *axle : { &Axle0, &Axle1 } ) {
         auto *track { axle->GetTrack() };
         // the tracks of the trains; the roads keep their snow as they are
         if( ( track == nullptr ) || ( ( track->iCategoryFlag & 1 ) == 0 ) ) { continue; }
+        // a metre and a half to either side, without the slack of the passage: behind the axle it's cleared, before it not yet
+        auto const distance { axle->GetTranslation() };
+        m_snowahead = std::max( { m_snowahead, track->snow_at( distance + 1.5, 0.0 ), track->snow_at( distance - 1.5, 0.0 ) } );
         Track.snow = std::max( Track.snow, track->snow_at( axle->GetTranslation() ) );
         if( moving ) {
             track->snow_cleared( axle->GetTranslation() );
@@ -1656,7 +1660,7 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
     }
     // the first time it goes through snow which can fly up: the sources of the cloud at both its ends, near the rails
-    if( moving && ( false == m_snowwake ) && ( Track.snow > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
+    if( moving && ( false == m_snowwake ) && ( m_snowahead > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
         m_snowwake = true;
         auto const end { std::max( 0.5 * MoverParameters->Dim.L - 1.0, 0.0 ) };
         simulation::Particles.insert_snow_wake( this, { 0.0, 0.3, end } );

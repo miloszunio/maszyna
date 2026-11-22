@@ -175,7 +175,17 @@ namespace {
 float snow_wake_strength( TDynamicObject const &Vehicle ) {
 
     auto const &snow { simulation::Environment.weather().snow() };
-    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.MoverParameters->RunningTrack.snow, snow.fresh(), snow.wetness() } );
+    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.snow_ahead(), snow.fresh(), snow.wetness() } );
+}
+
+// the velocity a snow wake source gives its particles born now: a share of the way its vehicle went in the update (the air it
+// drags along), none over a jump (the vehicle placed elsewhere)
+glm::vec3 snow_wake_carried( TDynamicObject const &Vehicle, glm::dvec3 const &From, glm::dvec3 const &To, double const Timedelta ) {
+
+    if( Timedelta <= 0.0 ) { return glm::vec3{ 0.f }; }
+    auto const velocity { ( To - From ) / Timedelta };
+    if( glm::length( velocity ) > 100.0 ) { return glm::vec3{ 0.f }; }
+    return glm::vec3{ velocity } * snow_wake::carried_share( Vehicle.MoverParameters->V );
 }
 
 } // namespace
@@ -233,6 +243,12 @@ smoke_source::update( double const Timedelta, bool const Onlydespawn ) {
         glm::dvec3{ std::numeric_limits<double>::max() },
         glm::dvec3{ std::numeric_limits<double>::lowest() } };
 
+    if( m_snowwake ) {
+        auto const here { location() };
+        m_carried = ( m_lastlocationset ? snow_wake_carried( *m_owner.vehicle, m_lastlocation, here, Timedelta ) : glm::vec3{ 0.f } );
+        m_lastlocation = here;
+        m_lastlocationset = true;
+    }
     accumulate_spawns( Timedelta, Onlydespawn );
     
     // update spawned particles
@@ -358,6 +374,7 @@ smoke_source::initialize( smoke_particle &Particle ) {
         launch_scales( velocityscale, opacityscale );
         Particle.opacity *= opacityscale;
         Particle.velocity *= velocityscale;
+        Particle.velocity += m_carried;
     }
 }
 
@@ -458,6 +475,7 @@ smoke_source::update_gpu( double const Timedelta, bool const Onlydespawn ) {
     m_gpu.previous = ( m_gpu.started ? m_gpu.location : here );
     m_gpu.location = here;
     m_gpu.started = true;
+    m_gpu.carried = ( m_snowwake ? snow_wake_carried( *m_owner.vehicle, m_gpu.previous, m_gpu.location, Timedelta ) : glm::vec3{ 0.f } );
 
     float velocityscale, opacityscale;
     launch_scales( velocityscale, opacityscale );

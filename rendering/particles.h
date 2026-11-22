@@ -110,6 +110,8 @@ public:
         float spread { 0.f }; // see smoke_source::m_spread
         float fadein { 0.f }; // see smoke_source::m_fadein
         glm::vec3 color { 0.f };
+        // added to the velocity of every particle born (the cloud of snow carried after its vehicle, m_snowwake), m/s, world axes
+        glm::vec3 carried { 0.f };
     };
 // methods
     bool
@@ -217,6 +219,10 @@ private:
     // the source throws up the snow lying on the track of its vehicle (particle_manager::insert_snow_wake()) instead of letting out
     // the smoke of its engine: its births and their launch go by the speed and the snow, see vehicle/snowwake.h
     bool m_snowwake { false };
+    // where the source was at the last update of the particles worked out on the cpu, for the velocity it carries them with
+    glm::dvec3 m_lastlocation { 0.0 };
+    bool m_lastlocationset { false };
+    glm::vec3 m_carried { 0.f };
 //    texture_handle m_texture { -1 }; // texture assigned to particle billboards
     // current state
     float m_spawncount { 0.f }; // number of particles to spawn during next update
