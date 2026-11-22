@@ -12,6 +12,8 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Classes.h"
 #include "scene/scene.h"
 
+#include <optional>
+
 // particle specialized for drawing smoke
 // given smoke features we can take certain shortcuts
 // -- there's no need to sort the particles, can be drawn in any order with depth write turned off
@@ -212,6 +214,9 @@ private:
     float m_spread { 0.f }; // spread:
     // optional time the particles take to show up after they're born, seconds, so they don't pop up at the exhaust
     float m_fadein { 0.f }; // fade_in:
+    // the source throws up the snow lying on the track of its vehicle (particle_manager::insert_snow_wake()) instead of letting out
+    // the smoke of its engine: its births and their launch go by the speed and the snow, see vehicle/snowwake.h
+    bool m_snowwake { false };
 //    texture_handle m_texture { -1 }; // texture assigned to particle billboards
     // current state
     float m_spawncount { 0.f }; // number of particles to spawn during next update
@@ -240,6 +245,10 @@ public:
         insert( std::string const &Sourcetemplate, TDynamicObject const *Vehicle, glm::dvec3 const Location );
     bool
         insert( std::string const &Sourcetemplate, TAnimModel const *Node, glm::dvec3 const Location );
+    // adds a source of the cloud of snow a vehicle throws up (vehicle/snowwake.h) at Location relative to the vehicle; its
+    // template is built in, no data file needed
+    void
+        insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location );
     // updates state of all owned emitters
     void
         update();
@@ -272,6 +281,7 @@ private:
         find( std::string const &Template );
 // members
     source_map m_sourcetemplates; // cached particle emitter configurations
+    std::optional<smoke_source> m_snowwaketemplate; // made the first time a vehicle throws up snow
     source_sequence m_sources; // all owned particle emitters
     bool m_gpu { false };
     std::uint64_t m_updates { 0 };

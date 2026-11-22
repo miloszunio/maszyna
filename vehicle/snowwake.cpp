@@ -1,0 +1,45 @@
+/*
+This Source Code Form is subject to the
+terms of the Mozilla Public License, v.
+2.0. If a copy of the MPL was not
+distributed with this file, You can
+obtain one at
+http://mozilla.org/MPL/2.0/.
+*/
+
+#include "stdafx.h"
+#include "vehicle/snowwake.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+float smoothstep(float const Edge0, float const Edge1, float const Value)
+{
+	auto const t{std::clamp((Value - Edge0) / (Edge1 - Edge0), 0.f, 1.f)};
+	return t * t * (3.f - 2.f * t);
+}
+
+} // namespace
+
+float snow_wake::strength(conditions const &Conditions)
+{
+	auto const speed{static_cast<float>(std::abs(Conditions.speed))};
+	auto const snow{static_cast<float>(Conditions.snow)};
+	// a few centimetres of snow make a little dust, a deep layer the full cloud
+	auto const depth{smoothstep(0.02f, 0.15f, snow)};
+	// the powder flies, the packed snow less, the wet snow hardly at all
+	auto const powder{(0.35f + 0.65f * std::clamp(Conditions.loose, 0.f, 1.f)) * (1.f - 0.85f * std::clamp(Conditions.wetness, 0.f, 1.f))};
+	return depth * powder * smoothstep(1.5f, 6.f, speed);
+}
+
+float snow_wake::rate_scale(double const Speed)
+{
+	return std::clamp(static_cast<float>(std::abs(Speed)) / 10.f, 0.3f, 3.f);
+}
+
+float snow_wake::velocity_scale(double const Speed)
+{
+	return 0.4f + 0.08f * std::min(static_cast<float>(std::abs(Speed)), 40.f);
+}
