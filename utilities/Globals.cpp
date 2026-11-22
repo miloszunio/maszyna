@@ -912,6 +912,12 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
         return true;
     }
 
+    if (token == "weather.watch")
+    {
+        ParseOne(Parser, WeatherWatchFile, 1, false);
+        return true;
+    }
+
     if (token == "weather.live.locktime")
     {
         ParseOne(Parser, WeatherLiveLockTime);
@@ -2821,6 +2827,9 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "weather.scenerymodel", WeatherSceneryModel );
     export_as_text( Output, "weather.live.interval", WeatherLiveInterval );
     export_as_text( Output, "weather.live.locktime", WeatherLiveLockTime );
+    if( false == WeatherWatchFile.empty() ) {
+        export_as_text( Output, "weather.watch", WeatherWatchFile );
+    }
     if( false == WeatherManual.empty() ) {
         std::string manual;
         for( auto const &entry : WeatherManual ) {
