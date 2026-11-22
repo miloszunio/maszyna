@@ -210,6 +210,35 @@ float snow_glossiness(float roughness)
 	return (1.0 - roughness) * max(abs(param[1].w), 1.0);
 }
 
+// the unevenness of snow lying where nothing smoothed it: undulations of a few metres, lumps of a metre and of a few
+// decimetres, as the slope they give the surface (world x, z); stretched across the wind that worked the drifts. each scale left
+// out where it would be smaller than a few pixels (Pixel: the size of a pixel there, m), so the far snow doesn't shimmer
+vec2 snow_lumps(vec2 place, float pixel)
+{
+	vec2 along = (snow_drift.z > 0.05) ? snow_drift.xy : vec2(1.0, 0.0);
+	vec2 across = vec2(-along.y, along.x);
+	float stretch = mix(1.0, 0.45, clamp(snow_drift.z, 0.0, 1.0));
+	vec2 p = vec2(dot(place, along) * stretch, dot(place, across));
+	vec2 slope = vec2(0.0);
+	// wavelength m, slope at its steepest
+	const vec2 SCALES[3] = vec2[](vec2(6.0, 0.09), vec2(1.4, 0.08), vec2(0.35, 0.06));
+	for (int i = 0; i < 3; ++i)
+	{
+		float wavelength = SCALES[i].x;
+		float kept = 1.0 - smoothstep(wavelength * 0.04, wavelength * 0.12, pixel);
+		if (kept <= 0.0)
+			continue;
+		vec2 q = p / wavelength + vec2(float(i) * 19.7, float(i) * 7.3);
+		float e = 0.15;
+		float dx = snow_noise(q + vec2(e, 0.0)) - snow_noise(q - vec2(e, 0.0));
+		float dz = snow_noise(q + vec2(0.0, e)) - snow_noise(q - vec2(0.0, e));
+		slope += vec2(dx, dz) / (2.0 * e) * SCALES[i].y * kept;
+	}
+	// back from the stretched axes to the world
+	slope.x *= stretch;
+	return along * slope.x + across * slope.y;
+}
+
 // the look of the snow over a surface: Cover how much of it (0 nothing changes), Stable: the world place for the noise, Exposure and
 // Tracked as snow_coverage() gives them, Worldnormal: the normal of the surface, world axes, which the snow smooths, Pixel: the size
 // of a pixel there, m (the glints are left out where they'd be smaller than it). sets glossiness and metalic of light_common.glsl
@@ -229,6 +258,8 @@ void snow_material(float cover, vec3 stable, float exposure, float tracked, floa
 	white *= mix(1.0, 0.94, crust);
 	// a little unevenness
 	white *= 0.95 + 0.1 * snow_fbm(stable.xz * 0.5);
+	// patches of crust and of softer snow a little brighter and darker, a metre or two across
+	white *= 0.97 + 0.06 * snow_fbm(stable.xz * 0.7 + vec2(11.3, 4.1));
 
 	// the snow blown along the ground in a strong wind: brighter streaks running with it
 	float blowing = snow_wind.z;
@@ -255,6 +286,9 @@ void snow_material(float cover, vec3 stable, float exposure, float tracked, floa
 		surface = normalize(vec3(along.x * slope, 1.0, along.y * slope));
 	}
 
+	// the lumps and hollows of the snow, which the light grazing it brings out
+	vec2 lumps = snow_lumps(stable.xz, pixel);
+	surface = normalize(surface + vec3(-lumps.x, 0.0, -lumps.y));
 	// the normal: the snow smooths the shape under it, the more the deeper it lies
 	vec3 smoothed = normalize(mix(worldnormal, surface, 0.6 * cover));
 	worldnormal = normalize(mix(worldnormal, smoothed, cover));
