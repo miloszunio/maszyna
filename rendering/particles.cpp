@@ -562,17 +562,18 @@ void
 particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location ) {
 
     if( false == m_snowwaketemplate.has_value() ) {
-        // fine powder, white, thrown up and around from the wheels, settling slowly back as the wind takes it
+        // a fine aerosol of powder drawn out from under the vehicle at the heads of the rails, thin like the mist of a fog machine:
+        // small particles let out slowly and mostly sideways, swelling into a soft cloud which hangs and settles slowly
         cParser parser {
-            "spawn_rate: 240 "
-            "initializer: { min_inclination: 15 max_inclination: 85 min_velocity: 1.0 max_velocity: 2.8 "
-            "min_size: 0.4 max_size: 1.0 min_opacity: 0.45 max_opacity: 0.8 color: [ 236, 240, 246 ] } "
-            "size_change: { step: 1.2 min: 0.1 max: 8.0 } "
-            "opacity_change: { step: -0.12 min: 0.0 max: 1.0 } "
-            "terminal_velocity: -0.25 "
-            "drag: 1.2 "
-            "spread: 0.4 "
-            "fade_in: 0.08 " };
+            "spawn_rate: 420 "
+            "initializer: { min_inclination: 55 max_inclination: 90 min_velocity: 0.3 max_velocity: 1.1 "
+            "min_size: 0.12 max_size: 0.3 min_opacity: 0.12 max_opacity: 0.28 color: [ 238, 242, 248 ] } "
+            "size_change: { step: 0.7 min: 0.05 max: 5.0 } "
+            "opacity_change: { step: -0.05 min: 0.0 max: 1.0 } "
+            "terminal_velocity: -0.08 "
+            "drag: 1.6 "
+            "spread: 0.5 "
+            "fade_in: 0.15 " };
         smoke_source source;
         source.deserialize( parser );
         source.m_opacitymodifier.bind( &Global.SmokeFidelity );
@@ -583,7 +584,7 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     auto &source { m_sources.back() };
     source.initialize();
     // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
-    source.m_max_particles = static_cast<std::size_t>( 3000.f * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_max_particles = static_cast<std::size_t>( 5000.f * std::max( Global.SmokeFidelity, 0.25f ) );
     source.m_offset = Location;
     source.bind( Vehicle );
 }
