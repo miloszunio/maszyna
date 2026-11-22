@@ -476,6 +476,8 @@ smoke_source::update_gpu( double const Timedelta, bool const Onlydespawn ) {
     m_gpu.location = here;
     m_gpu.started = true;
     m_gpu.carried = ( m_snowwake ? snow_wake_carried( *m_owner.vehicle, m_gpu.previous, m_gpu.location, Timedelta ) : glm::vec3{ 0.f } );
+    // the fine ice of the powder scatters the light it gets far more than smoke: lit brighter, white even under an overcast
+    m_gpu.brightness = ( m_snowwake ? 2.5f : 1.f );
 
     float velocityscale, opacityscale;
     launch_scales( velocityscale, opacityscale );
@@ -567,9 +569,9 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
         cParser parser {
             "spawn_rate: 420 "
             "initializer: { min_inclination: 55 max_inclination: 90 min_velocity: 0.3 max_velocity: 1.1 "
-            "min_size: 0.12 max_size: 0.3 min_opacity: 0.12 max_opacity: 0.28 color: [ 238, 242, 248 ] } "
+            "min_size: 0.12 max_size: 0.3 min_opacity: 0.05 max_opacity: 0.12 color: [ 255, 255, 255 ] } "
             "size_change: { step: 0.7 min: 0.05 max: 5.0 } "
-            "opacity_change: { step: -0.05 min: 0.0 max: 1.0 } "
+            "opacity_change: { step: -0.025 min: 0.0 max: 1.0 } "
             "terminal_velocity: -0.08 "
             "drag: 1.6 "
             "spread: 0.5 "
