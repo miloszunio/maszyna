@@ -614,6 +614,7 @@ private:
     sound_source m_startjolt { sound_placement::general }; // movement start jolt, played once on initial acceleration at slow enough speed
     bool m_startjoltplayed { false };
     bool m_snowwake { false }; // the sources of the cloud of snow it throws up are put at its ends (gfx.snow.wake)
+    double m_snowahead { 0.0 }; // m, the snow lying on the track just before the vehicle, not yet cleared by its axles
     std::array<coupler_sounds, 2> m_couplersounds; // always front and rear
     std::vector<pantograph_sounds> m_pantographsounds; // typically 2 but can be less (or more?)
     std::vector<door_sounds> m_doorsounds; // can expect symmetrical arrangement, but don't count on it
@@ -670,6 +671,11 @@ private:
     // the snow on the track under the axles into Track (the more of the two: the leading one meets it), the places the moving
     // vehicle goes over pushed clear of it (TTrack::snow_at(), physics.snow)
     void snow_on_track( TTrackParam &Track );
+public:
+    // the snow lying on the track just before the vehicle, m: what the cloud it throws up comes from (vehicle/snowwake.h)
+    double snow_ahead() const {
+        return m_snowahead; }
+private:
     // the friction of the heads of the rails under the vehicle, as the weather (McZapkie/weatherphysics.h) and the wheels gone over
     // them left them; the wheels of a moving vehicle go over them now
     void rails_on_track( TTrackParam &Track );

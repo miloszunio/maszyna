@@ -25,6 +25,9 @@ struct conditions {
 // how much snow is thrown up, 0..1: none at a walking pace, on a track with a few centimetres or none, or in wet snow which
 // packs instead of flying; full in deep dry powder once the vehicle goes faster than a run
 float strength(conditions const &Conditions);
+// what share of the velocity of the vehicle the particles born now get: the air it drags along carries the cloud after it.
+// none up to 20 km/h, a third at 40 km/h, most of 0.7 from 90 km/h
+float carried_share(double const Speed);
 // what the spawn rate of a source is multiplied by: grows with the speed, three times the rate at 30 m/s
 float rate_scale(double const Speed);
 // what the launch velocity of the particles is multiplied by: the faster the vehicle, the further the snow flies

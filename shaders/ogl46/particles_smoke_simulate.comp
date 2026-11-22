@@ -79,6 +79,8 @@ void main()
 		float azimuth = radians(mix(-180.0, 180.0, particle_random(state)));
 		vec3 direction = vec3(-sin(polar) * sin(azimuth), cos(polar), sin(polar) * cos(azimuth));
 		particle.velocity.xyz = direction * mix(source.launch.z, source.launch.w, particle_random(state));
+		// the velocity the source carries its particles with (the cloud of snow dragged after its vehicle), in the w of these
+		particle.velocity.xyz += vec3(source.location.w, source.previous.w, source.motion.w);
 		particle.position.w = radians(mix(0.0, 360.0, particle_random(state)));
 		particle.velocity.w = mix(source.initial.x, source.initial.y, particle_random(state));
 		particle.state = vec4(mix(source.initial.z, source.initial.w, particle_random(state)), 0.0, 0.0, 0.0);

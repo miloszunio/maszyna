@@ -31,7 +31,13 @@ float snow_wake::strength(conditions const &Conditions)
 	auto const depth{smoothstep(0.02f, 0.15f, snow)};
 	// the powder flies, the packed snow less, the wet snow hardly at all
 	auto const powder{(0.35f + 0.65f * std::clamp(Conditions.loose, 0.f, 1.f)) * (1.f - 0.85f * std::clamp(Conditions.wetness, 0.f, 1.f))};
-	return depth * powder * smoothstep(1.5f, 6.f, speed);
+	// hardly any up to 20 km/h, building up from 40 km/h
+	return depth * powder * smoothstep(4.f, 14.f, speed);
+}
+
+float snow_wake::carried_share(double const Speed)
+{
+	return 0.7f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
 }
 
 float snow_wake::rate_scale(double const Speed)
