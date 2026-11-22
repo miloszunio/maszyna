@@ -1659,12 +1659,12 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     if( Track.snow > 0.0 ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
     }
-    // the first time it goes through snow which can fly up: the sources of the cloud at both its ends, near the rails
+    // the first time it goes through snow which can fly up: the sources of the cloud under both its ends, at the heads of the rails
     if( moving && ( false == m_snowwake ) && ( m_snowahead > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
         m_snowwake = true;
-        auto const end { std::max( 0.5 * MoverParameters->Dim.L - 1.0, 0.0 ) };
-        simulation::Particles.insert_snow_wake( this, { 0.0, 0.3, end } );
-        simulation::Particles.insert_snow_wake( this, { 0.0, 0.3, -end } );
+        auto const end { std::max( 0.5 * MoverParameters->Dim.L - 1.5, 0.0 ) };
+        simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, end } );
+        simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, -end } );
     }
 }
 
