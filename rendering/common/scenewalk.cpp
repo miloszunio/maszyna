@@ -2423,6 +2423,12 @@ void scene_walk::Render(scene::basic_cell::path_sequence::const_iterator First, 
 		case rendermode::color:
 		case rendermode::reflections:
 		{
+			// the rails of the railway tracks, which the snow past the maps of the drifts buries (snow.glsl)
+			if (auto const rails{(track->iCategoryFlag & 1) != 0 ? 1.f : 0.f}; rails != model_ubs.snow_rails)
+			{
+				flush_batch();
+				model_ubs.snow_rails = rails;
+			}
 			if (track_environment(track) != e_flat)
 			{
 				// track with light level of its own is drawn on its own
@@ -2470,6 +2476,7 @@ void scene_walk::Render(scene::basic_cell::path_sequence::const_iterator First, 
 		}
 	}
 	flush_batch();
+	model_ubs.snow_rails = 0.f;
 	// second pass, material 2
 	for (auto first{First}; first != Last; ++first)
 	{

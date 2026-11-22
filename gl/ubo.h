@@ -217,7 +217,9 @@ namespace gl
         // 1 for the parts of the occupied cab, which the probe of the cab lights and reflects (gl::scene_ubs::cab_probe_box), 2 for the
         // low poly interiors of the vehicles (gl::scene_ubs::env_params)
         float cab_interior{0.f};
-        UBS_PAD(8);
+        // 1 for the rails of the railway tracks, which the snow lying past the maps of the drifts buries (snow.glsl)
+        float snow_rails{0.f};
+        UBS_PAD(4);
 
         void set_modelview(const glm::mat4 &mv)
         {

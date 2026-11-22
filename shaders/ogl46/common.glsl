@@ -276,6 +276,8 @@ struct model_draw_s
         float shadow_tone;
         // 1 for the parts of the occupied cab, 2 for the low poly interiors, see gl::model_ubs
         float cab_interior;
+        // 1 for the rails of the railway tracks, see gl::model_ubs
+        float snow_rails;
 };
 
 layout(std430, binding = MODEL_DRAW_SSBO_BINDING) readonly buffer model_draw_ssbo
@@ -303,6 +305,7 @@ layout(location = 11) flat in uint f_model_draw;
 #define alpha_mult model_draws[MODEL_DRAW].alpha_mult
 #define shadow_tone model_draws[MODEL_DRAW].shadow_tone
 #define cab_interior model_draws[MODEL_DRAW].cab_interior
+#define snow_rails model_draws[MODEL_DRAW].snow_rails
 #else
 layout(std140, binding = MODEL_UBO_BINDING) uniform model_ubo
 {
@@ -318,6 +321,8 @@ layout(std140, binding = MODEL_UBO_BINDING) uniform model_ubo
         float shadow_tone;
         // 1 for the parts of the occupied cab, 2 for the low poly interiors, see gl::model_ubs
         float cab_interior;
+        // 1 for the rails of the railway tracks, see gl::model_ubs
+        float snow_rails;
 };
 #endif
 

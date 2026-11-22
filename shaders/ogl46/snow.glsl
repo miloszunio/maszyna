@@ -136,6 +136,10 @@ float snow_coverage(vec3 world, vec3 worldnormal, out float depth, out float exp
 	float plaster = snow_plastered(worldnormal, stable, world.y);
 	// what a surface over the snow lying (a roof of a vehicle, the top of a wall too thin to be in the maps) holds: what fell on it
 	float open = snow_lying(min(snow_cover.x, 0.15), worldnormal.y, spots);
+	// the rails of a track, which stand 15 to 20 cm over its bed: past the maps nothing else buries them, and their sides would
+	// stand dark out of the snow as far as the tracks are seen
+	if (snow_rails > 0.5)
+		open = max(open, smoothstep(0.12, 0.2, snow_cover.x));
 	if (false == mapped)
 		return max(open, plaster);
 	float height = world.y + sky_occlusion_origin.z;
