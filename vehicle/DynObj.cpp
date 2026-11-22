@@ -1621,6 +1621,21 @@ void TDynamicObject::ABuBogies()
 };
 // ABu 06.05.04 koniec wyliczania obrotow wozkow ************************
 
+namespace {
+
+// the snow an axle at Distance on the track meets: what lies a metre and a half before it, the way it goes along the track (Way),
+// without the slack of the passage (TTrack::snow_at()). read with the slack, the place the axle came to in the frame was within the
+// metre around what the frame before cleared, and it met none
+double snow_met( TTrack const &Track, double const Distance, int const Way ) {
+
+    if( Way > 0 ) { return Track.snow_at( Distance + 1.5, 0.0 ); }
+    if( Way < 0 ) { return Track.snow_at( Distance - 1.5, 0.0 ); }
+    // standing: the snow at either side, whichever way it starts
+    return std::max( Track.snow_at( Distance + 1.5, 0.0 ), Track.snow_at( Distance - 1.5, 0.0 ) );
+}
+
+} // namespace
+
 // ABu 16.03.03 sledzenie toru przed obiektem: **************************
 void TDynamicObject::snow_on_track( TTrackParam &Track ) {
 
@@ -1629,18 +1644,28 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     m_snowahead = 0.0;
     if( false == Global.physics_snow ) { return; }
     auto const moving { std::abs( MoverParameters->V ) > 0.05 };
-    for( auto *axle : { &Axle0, &Axle1 } ) {
+    for( std::size_t index = 0; index < m_axleways.size(); ++index ) {
+        auto *axle { index == 0 ? &Axle0 : &Axle1 };
         auto *track { axle->GetTrack() };
         // the tracks of the trains; the roads keep their snow as they are
         if( ( track == nullptr ) || ( ( track->iCategoryFlag & 1 ) == 0 ) ) { continue; }
-        // a metre and a half to either side, without the slack of the passage: behind the axle it's cleared, before it not yet
+        auto &way { m_axleways[ index ] };
         auto const distance { axle->GetTranslation() };
-        m_snowahead = std::max( { m_snowahead, track->snow_at( distance + 1.5, 0.0 ), track->snow_at( distance - 1.5, 0.0 ) } );
-        Track.snow = std::max( Track.snow, track->snow_at( axle->GetTranslation() ) );
+        if( track != way.track ) {
+            way.way = 0;
+        }
+        else if( std::abs( distance - way.distance ) > 1e-4 ) {
+            way.way = ( distance > way.distance ? 1 : -1 );
+        }
+        way.track = track;
+        way.distance = distance;
+        m_snowahead = std::max( m_snowahead, snow_met( *track, distance, way.way ) );
         if( moving ) {
             track->snow_cleared( axle->GetTranslation() );
         }
     }
+    // what holds the vehicle back is the snow its leading axle meets
+    Track.snow = m_snowahead;
     if( Track.snow > 0.0 ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
     }
@@ -1697,13 +1722,16 @@ void TDynamicObject::rails_on_track( TTrackParam &Track ) {
     }
     auto const &rails { simulation::Environment.weather().rails().state() };
     auto factor { 1.0 };
-    for( auto *axle : { &Axle0, &Axle1 } ) {
+    for( std::size_t index = 0; index < m_axleways.size(); ++index ) {
+        auto const *axle { index == 0 ? &Axle0 : &Axle1 };
         auto const *track { axle->GetTrack() };
         if( ( track == nullptr ) || ( ( track->iCategoryFlag & 1 ) == 0 ) ) { continue; }
         auto const distance { axle->GetTranslation() };
         // a tunnel keeps its rails dry and clean
         auto const open { track->eEnvironment != e_tunnel };
-        auto const snow { open ? track->snow_at( distance ) : 0.0 };
+        // the way along the track snow_on_track() worked out in this frame
+        auto const way { m_axleways[ index ].track == track ? m_axleways[ index ].way : 0 };
+        auto const snow { open ? snow_met( *track, distance, way ) : 0.0 };
         // the worse of the two: the leading axle, on the rail no wheels went over lately
         factor = std::min(
             factor,
