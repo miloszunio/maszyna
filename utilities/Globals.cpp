@@ -135,6 +135,11 @@ void global_settings::FinalizeConfig()
         WeatherMode = weather_mode::scenery;
         WriteLog("Weather: a network session, the weather model is off (physics.weather 0, physics.snow 0, weather.mode scenery)");
     }
+    if (network_session() && (false == WeatherWatchFile.empty()))
+    {
+        WeatherWatchFile.clear();
+        WriteLog("Weather: a network session, the weather file isn't watched (weather.watch)");
+    }
 
 #ifdef _WIN32
     Console::ModeSet(iFeedbackMode, iFeedbackPort);
@@ -850,6 +855,12 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
     if (token == "weather.preset")
     {
         ParseOne(Parser, WeatherPreset, 1, false);
+        return true;
+    }
+
+    if (token == "weather.watch")
+    {
+        ParseOne(Parser, WeatherWatchFile, 1, false);
         return true;
     }
 
@@ -2707,6 +2718,9 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "weather.preset", WeatherPreset );
     export_as_text( Output, "weather.live.interval", WeatherLiveInterval );
     export_as_text( Output, "weather.live.locktime", WeatherLiveLockTime );
+    if( false == WeatherWatchFile.empty() ) {
+        export_as_text( Output, "weather.watch", WeatherWatchFile );
+    }
     if( false == WeatherManual.empty() ) {
         std::string manual;
         for( auto const &entry : WeatherManual ) {

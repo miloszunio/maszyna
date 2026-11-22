@@ -163,6 +163,9 @@ struct global_settings {
     std::vector<std::string> WeatherManual; // weather.manual: the body of a weather section, up to endweather
     std::string WeatherPreset{ "random" }; // weather.preset: a preset of environment/climate.h by its name, or random
     float WeatherLiveInterval{ 300.f }; // weather.live.interval: seconds between the fetches of the live weather, 60..300
+    // weather.watch: a file (a name in the folder of the game, or a path) whose text is applied as the weather whenever it changes,
+    // as a text put in __simulation.metar: a weather report or the entries of a weather section. empty (the default): nothing watched
+    std::string WeatherWatchFile;
     bool WeatherLiveLockTime{ true }; // weather.live.locktime: with the live weather the time can't go faster nor be set by hand, it keeps the clock of the system
     std::string ScenarioDate; // scenario.date as given (DD.MM or today), for the settings in the log; the day itself is fMoveLight
     bool FakeLight{ false }; // toggle between fixed and dynamic daylight

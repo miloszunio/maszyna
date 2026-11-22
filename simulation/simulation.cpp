@@ -9,6 +9,10 @@ http://mozilla.org/MPL/2.0/.
 
 #include "stdafx.h"
 #include "simulation/simulation.h"
+
+#include <fstream>
+#include <system_error>
+
 #include "simulation/simulationtime.h"
 #include "simulation/simulationenvironment.h"
 #include "simulation/simulationtest.h"
@@ -166,8 +170,64 @@ state_manager::update_clocks() {
     Global.fClockAngleDeg[ 5 ] = 36.0 * ( time.wHour / 10 ); // dziesiątki godzin
 }
 
+namespace {
+
+// the text of a weather file: its lines joined, without the empty ones and the comments (# or //)
+std::string read_weather_file( std::filesystem::path const &Path ) {
+
+    std::ifstream file { Path };
+    std::string text;
+    std::string line;
+    while( std::getline( file, line ) ) {
+        auto const start { line.find_first_not_of( " \t\r" ) };
+        if( start == std::string::npos ) {
+            continue;
+        }
+        line.erase( 0, start );
+        if( line.starts_with( '#' ) || line.starts_with( "//" ) ) {
+            continue;
+        }
+        text += ( text.empty() ? "" : " " ) + line;
+    }
+    return text;
+}
+
+} // namespace
+
+void
+state_manager::update_weather_watch() {
+
+    if( Global.WeatherWatchFile.empty() || ( false == simulation::is_ready ) ) {
+        return;
+    }
+    auto const now { std::chrono::steady_clock::now() };
+    if( now < m_weatherwatch.next ) {
+        return;
+    }
+    m_weatherwatch.next = now + std::chrono::seconds( 1 );
+    std::filesystem::path const path { Global.WeatherWatchFile };
+    std::error_code error;
+    auto const written { std::filesystem::last_write_time( path, error ) };
+    if( error || ( written == m_weatherwatch.written ) ) {
+        return;
+    }
+    m_weatherwatch.written = written;
+    auto const text { read_weather_file( path ) };
+    if( text.empty() ) {
+        return;
+    }
+    if( simulation::Environment.weather().apply_text( text, 0.f ) ) {
+        WriteLog( "Weather: applied from " + Global.WeatherWatchFile + " (weather.watch)" );
+    }
+    else {
+        WriteLog( "Weather: " + Global.WeatherWatchFile + " holds neither a weather report nor entries of a weather section (weather.watch)", logtype::generic );
+    }
+}
+
 void
 state_manager::update_scripting_interface() {
+
+    update_weather_watch();
 
     auto *weather{ Memory.find( "__simulation.weather" ) };
     auto *time{ Memory.find( "__simulation.time" ) };

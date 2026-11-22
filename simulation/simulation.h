@@ -15,6 +15,9 @@ http://mozilla.org/MPL/2.0/.
 #include "vehicle/Train.h"
 #include "rendering/particles.h"
 
+#include <chrono>
+#include <filesystem>
+
 #ifdef WITH_LUA
 #include "scripting/lua.h"
 #endif
@@ -81,6 +84,14 @@ private:
         // the weather report last written to __simulation.metar, to tell when something else changed it
         std::string metar;
     } m_scriptinginterface;
+    // weather.watch: when the file is looked at next, and the time it was written at when its text was applied last
+    struct {
+        std::chrono::steady_clock::time_point next{};
+        std::filesystem::file_time_type written{};
+    } m_weatherwatch;
+    // applies the text of the file of weather.watch when it was written anew
+    void
+        update_weather_watch();
 };
 
 // passes specified sound to all vehicles within range as a radio message broadcasted on specified channel
