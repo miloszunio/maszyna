@@ -452,6 +452,8 @@ enum class user_command
 	genericset27,
 	genericset28,
 	genericset29,
+	// the flashlight of the player (Global.flashlight), at the end so the numbers of the commands before it stay as they were
+	flashlighttoggle,
 	none = -1
 };
 
