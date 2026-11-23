@@ -7,6 +7,7 @@ layout(location = 3) in vec4 f_pos;
 layout(location = 13) in vec4 f_color;
 layout(location = 17) in vec4 f_streak;
 layout(location = 16) in float f_soft;
+layout(location = 18) in float f_blur;
 
 layout(location = 4) in vec4 f_clip_pos;
 layout(location = 5) in vec4 f_clip_future_pos;
@@ -24,7 +25,7 @@ void main()
 	// distance from the axis of the streak, in its radii
 	float along = clamp(f_streak.y, 0.0, f_streak.w);
 	float offaxis = length(vec2(f_streak.x, f_streak.y - along)) / max(f_streak.z, 1e-6);
-	float alpha = f_color.a * (1.0 - smoothstep(0.35, 1.0, offaxis));
+	float alpha = f_color.a * (1.0 - smoothstep(f_blur, 1.0, offaxis));
 	alpha *= mix(1.0, 0.4, along / max(f_streak.w, 1e-6));
 	alpha *= particle_soft_fade(f_soft, -f_pos.z);
 	if (alpha <= 0.0)

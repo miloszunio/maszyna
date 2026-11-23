@@ -79,7 +79,8 @@ bool particle_visible(vec4 planes[5], vec3 centre, float radius)
 
 #ifdef PARTICLE_OUTPUT_BINDING
 // adds a particle to the draw; Capacity: the places of the storage of the draws
-void particle_emit(vec3 place, float size, vec3 shape, vec3 color, float opacity, uint capacity)
+// Shape.w: what the draw makes of it (particles_precipitation: where the edge of the streak starts to fade)
+void particle_emit(vec3 place, float size, vec4 shape, vec3 color, float opacity, uint capacity)
 {
 	uint index = atomicAdd(particle_draw_instances, 1U);
 	if (index >= capacity)
@@ -88,8 +89,13 @@ void particle_emit(vec3 place, float size, vec3 shape, vec3 color, float opacity
 		return;
 	}
 	particle_draws[index].place = vec4(place, size);
-	particle_draws[index].shape = vec4(shape, 0.0);
+	particle_draws[index].shape = shape;
 	particle_draws[index].color = vec4(color, opacity);
+}
+
+void particle_emit(vec3 place, float size, vec3 shape, vec3 color, float opacity, uint capacity)
+{
+	particle_emit(place, size, vec4(shape, 0.0), color, opacity, capacity);
 }
 #endif
 

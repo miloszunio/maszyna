@@ -35,7 +35,9 @@ std::array<float, 3> constexpr BOX_SIZE{10.f, 24.f, 60.f};
 std::array<float, 3> constexpr BOX_SHARE{0.2f, 0.35f, 0.45f};
 
 // what the rain and the snow are like: the speed of the fall (m/s), how long a streak lasts (s, the eye's or the camera's
-// exposure), opacity, how much a drop or a flake scatters the light onwards and how bright it is against a white surface
+// exposure), opacity, how much a drop or a flake scatters the light onwards, how bright it is against a white surface and
+// the share of the wind of the environment it drifts with. the flakes are short streaks, not dots, going with the wind
+// nearly as it blows; the drops lean with half of it, as the old cylinder did
 struct precipitation_kind
 {
 	float fall;
@@ -43,11 +45,10 @@ struct precipitation_kind
 	float opacity;
 	float forward;
 	float brightness;
+	double wind;
 };
-precipitation_kind constexpr RAIN{7.f, 0.025f, 0.5f, 0.6f, 0.6f};
-precipitation_kind constexpr SNOW{1.1f, 0.01f, 0.85f, 0.25f, 0.9f};
-// the share of the wind of the environment the drops and flakes drift with (as the old cylinder leant with it)
-double constexpr WIND_SHARE{0.5};
+precipitation_kind constexpr RAIN{7.f, 0.025f, 0.5f, 0.6f, 0.6f, 0.5};
+precipitation_kind constexpr SNOW{1.1f, 0.03f, 0.85f, 0.25f, 0.9f, 0.9};
 // the camera faster than this from a frame to the next was moved, not driven or flown
 double constexpr CAMERA_JUMP{120.0};
 
@@ -249,7 +250,7 @@ std::size_t gpu_particles::render_precipitation(view const &View, bool const Sno
 		auto const seconds{Timer::GetDeltaTime()};
 		if (seconds > 0.0)
 		{
-			auto const wind{glm::dvec3{simulation::Environment.wind()} * WIND_SHARE};
+			auto const wind{glm::dvec3{simulation::Environment.wind()} * kind.wind};
 			for (std::size_t box = 0; box < BOX_SIZE.size(); ++box)
 			{
 				auto const size{static_cast<double>(BOX_SIZE[box])};
@@ -292,7 +293,7 @@ std::size_t gpu_particles::render_precipitation(view const &View, bool const Sno
 		draw.offsets[box] = glm::vec4{glm::vec3{glm::mod(m_drift[box] - glm::mod(View.camera, size), size)}, static_cast<float>(m_fall[box])};
 	}
 	draw.sizes = glm::vec4{BOX_SIZE[0], BOX_SIZE[1], BOX_SIZE[2], 0.f};
-	auto const velocity{glm::vec3{glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - m_cameravelocity}};
+	auto const velocity{glm::vec3{glm::dvec3{simulation::Environment.wind()} * kind.wind - m_cameravelocity}};
 	draw.velocity = glm::vec4{velocity.x, velocity.y, velocity.z, kind.fall};
 	draw.timing = glm::vec4{static_cast<float>(m_time), kind.exposure, kind.opacity, static_cast<float>(m_precipitationcapacity)};
 	draw.view = View.modelview;
