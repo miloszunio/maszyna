@@ -1211,7 +1211,8 @@ void main()
 				outside += lights[0].color * (SUN_DIFFUSE_SCALE * lights[0].intensity * max(dot(outward, sun), 0.0) * (1.0 - clamp(calc_shadow(), 0.0, 1.0)));
 			}
 			vec3 flake = mix(vec3(0.92), vec3(0.62, 0.66, 0.7), wet);
-			vec3 color = flake * (outside * (0.35 * (1.0 - 0.5 * wet)) + ambient * (AMBIENT_SCALE * 0.7));
+			// and by the lamps, the headlights and the flashlight, from both sides of the glass, as the water is
+			vec3 color = flake * (outside * (0.35 * (1.0 - 0.5 * wet)) + ambient * (AMBIENT_SCALE * 0.7) + lamps * 0.8);
 			layer = rw_over(vec4(color, snowcover * mix(0.97, 0.6, wet)), layer);
 		}
 	}
