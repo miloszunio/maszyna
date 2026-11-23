@@ -475,6 +475,22 @@ void rw_drop_view(vec3 offset, float visible, float weight, vec4 shape, vec3 dow
 	}
 }
 
+// how crowded the cells of the grid of the glass are about a place, 0..1: the drops listed in a cell against the most it lists
+// (WATER_CELL_DROPS), bilinear between the middles of the cells so it has no steps at their edges
+float rw_crowded(uint base, vec2 uv)
+{
+	vec2 p = uv * float(WATER_GRID) - 0.5;
+	ivec2 i = ivec2(floor(p));
+	vec2 f = p - vec2(i);
+	vec4 c;
+	for (int k = 0; k < 4; ++k)
+	{
+		ivec2 cell = clamp(i + ivec2(k & 1, k >> 1), ivec2(0), ivec2(WATER_GRID - 1));
+		c[k] = clamp(float(water_cells[base + uint(cell.y * WATER_GRID + cell.x)]) / float(WATER_CELL_DROPS), 0.0, 1.0);
+	}
+	return mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
+}
+
 // the water the simulation keeps on the glass (gfx::windscreen_water, water.glsl), where the material is a glass of the cab of the
 // train: the drops listed by the cell of the grid the fragment is in. Slot: of the glass, Uv: the coordinates of the fragment,
 // Puv: the view space step along the glass for a step of the uv; Down, Side: along the glass. a sliding drop is drawn out behind
@@ -485,6 +501,15 @@ void rw_simulated(uint slot, vec2 uv, mat2x3 puv, vec3 down, vec3 side, inout fl
 	uint base = water_grid_base(slot);
 	uint cell = water_cell(uv);
 	uint count = min(water_cells[base + cell], uint(WATER_CELL_DROPS));
+	if (rain_params.z > 0.5)
+	{
+		// the flakes piled at the bottom of the glass (in the frost they don't melt) overflow the lists of the cells, and the ones
+		// over the count aren't drawn: a pile with holes and steps at the edges of the cells. where the cells are that full the
+		// snow is filled in, smoothly between them
+		float crowded = rw_crowded(base, uv);
+		float packed = rw_noise2(uv * 900.0, 17u).x;
+		snowcover = max(snowcover, smoothstep(0.6, 0.95, crowded) * mix(0.8, 1.0, packed));
+	}
 	for (uint k = 0u; k < count; ++k)
 	{
 		uint place = water_cells[base + uint(WATER_GRID * WATER_GRID) + cell * uint(WATER_CELL_DROPS) + k];
