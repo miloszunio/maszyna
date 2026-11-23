@@ -87,9 +87,11 @@ void main()
 	if (opacity <= 0.002)
 		return;
 	vec3 tail = -move * timing.y;
+	// a drop is drawn as a streak up to 3 m long, a flake up to 15 cm: a flake stays a short dash even past a fast train
 	float streak = length(tail);
-	if (streak > 3.0)
-		tail *= 3.0 / streak;
+	float longest = snow ? 0.15 : 3.0;
+	if (streak > longest)
+		tail *= longest / streak;
 	if (false == particle_visible(planes, world + 0.5 * tail, 0.5 * length(tail) + width))
 		return;
 	vec3 color = particle_light((view * vec4(world, 1.0)).xyz, world, options.y);
