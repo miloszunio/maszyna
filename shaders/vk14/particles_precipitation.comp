@@ -24,7 +24,7 @@ layout(std140, set = COMPUTE_SET, binding = 2) uniform kernel_block
 	// xyz: how far the wind took the particles less where the camera is, in each box (metres, 0 to the size of the box); w: how
 	// far they fell in it, 0 to 16 sizes of the box
 	vec4 offsets[3];
-	// xyz: size of each box, metres; w unused
+	// xyz: size of each box, metres; w: speed of the wind the flakes drift with (m/s, 0 for rain), for its gusts
 	vec4 sizes;
 	// xyz: velocity of the wind less the one of the camera, m/s; w: speed of the fall
 	vec4 velocity;
@@ -74,6 +74,14 @@ void main()
 		vec2 angle = frequency * timing.x + phase;
 		place.xz += amplitude * sin(angle);
 		move.xz += amplitude * frequency * cos(angle);
+		// the gusts and the eddies of the wind throw each flake about its way, the more the stronger the wind: in a snowstorm
+		// the flakes go every way around the wind, some up for a while, so their streaks don't all point at one spot
+		float gust = 0.4 * sizes.w;
+		vec3 eddyfrequency = mix(vec3(1.5), vec3(4.0), vec3(particle_random(state), particle_random(state), particle_random(state)));
+		vec3 eddyangle = eddyfrequency * timing.x + vec3(particle_random(state), particle_random(state), particle_random(state)) * 6.2831853;
+		vec3 eddyshare = vec3(1.0, 0.5, 1.0);
+		place += eddyshare * (gust / eddyfrequency) * sin(eddyangle);
+		move += eddyshare * gust * cos(eddyangle);
 	}
 	// within the box around the camera
 	vec3 world = mod(place, size) - 0.5 * size;
@@ -89,9 +97,9 @@ void main()
 	if (opacity <= 0.002)
 		return;
 	vec3 tail = -move * timing.y;
-	// a drop is drawn as a streak up to 3 m long, a flake up to 15 cm: a flake stays a short dash even past a fast train
+	// a drop is drawn as a streak up to 3 m long, a flake up to 8 cm: a flake stays a short dash in a storm and past a fast train
 	float streak = length(tail);
-	float longest = snow ? 0.15 : 3.0;
+	float longest = snow ? 0.08 : 3.0;
 	if (streak > longest)
 		tail *= longest / streak;
 	if (false == particle_visible(planes, world + 0.5 * tail, 0.5 * length(tail) + width))

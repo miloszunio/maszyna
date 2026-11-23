@@ -292,7 +292,9 @@ std::size_t gpu_particles::render_precipitation(view const &View, bool const Sno
 		auto const size{static_cast<double>(BOX_SIZE[box])};
 		draw.offsets[box] = glm::vec4{glm::vec3{glm::mod(m_drift[box] - glm::mod(View.camera, size), size)}, static_cast<float>(m_fall[box])};
 	}
-	draw.sizes = glm::vec4{BOX_SIZE[0], BOX_SIZE[1], BOX_SIZE[2], 0.f};
+	// w: the speed of the wind the flakes drift with, which throws them about (the drops go straight)
+	auto const windspeed{Snow ? static_cast<float>(glm::length(glm::dvec3{simulation::Environment.wind()} * kind.wind)) : 0.f};
+	draw.sizes = glm::vec4{BOX_SIZE[0], BOX_SIZE[1], BOX_SIZE[2], windspeed};
 	auto const velocity{glm::vec3{glm::dvec3{simulation::Environment.wind()} * kind.wind - m_cameravelocity}};
 	draw.velocity = glm::vec4{velocity.x, velocity.y, velocity.z, kind.fall};
 	draw.timing = glm::vec4{static_cast<float>(m_time), kind.exposure, kind.opacity, static_cast<float>(m_precipitationcapacity)};
