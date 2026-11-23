@@ -30,6 +30,18 @@ layout(location = 7) uniform mat4 view;
 layout(location = 11) uniform vec4 options;
 layout(location = 12) uniform vec4 planes[5];
 
+// the eddies of the wind at a place in the air which drifts with it, a field of about unit size changing smoothly over a few
+// metres and over a second or two. its waves are whole numbers of them over Period (the largest box), so it has no seam where
+// the place wraps around
+vec3 wind_eddy(vec3 place, float period, float seconds)
+{
+	vec3 turn = place * (6.2831853 / period);
+	return vec3(
+		sin(dot(turn, vec3(5.0, 3.0, 2.0)) + 1.1 * seconds) + 0.5 * sin(dot(turn, vec3(-3.0, 2.0, 7.0)) + 1.9 * seconds),
+		0.5 * sin(dot(turn, vec3(2.0, -6.0, 4.0)) + 1.4 * seconds),
+		sin(dot(turn, vec3(-4.0, 3.0, 5.0)) + 1.3 * seconds) + 0.5 * sin(dot(turn, vec3(6.0, -2.0, -3.0)) + 2.3 * seconds)) * 0.67;
+}
+
 void main()
 {
 	uint index = gl_GlobalInvocationID.x;
@@ -67,17 +79,16 @@ void main()
 		vec2 angle = frequency * timing.x + phase;
 		place.xz += amplitude * sin(angle);
 		move.xz += amplitude * frequency * cos(angle);
-		// the gusts and the eddies of the wind throw each flake about its way, the more the stronger the wind: in a snowstorm
-		// the flakes go every way around the wind, some up for a while, so their streaks don't all point at one spot
-		float gust = 0.4 * sizes.w;
-		vec3 eddyfrequency = mix(vec3(1.5), vec3(4.0), vec3(particle_random(state), particle_random(state), particle_random(state)));
-		vec3 eddyangle = eddyfrequency * timing.x + vec3(particle_random(state), particle_random(state), particle_random(state)) * 6.2831853;
-		vec3 eddyshare = vec3(1.0, 0.5, 1.0);
-		place += eddyshare * (gust / eddyfrequency) * sin(eddyangle);
-		move += eddyshare * gust * cos(eddyangle);
 	}
 	// within the box around the camera
 	vec3 world = mod(place, size) - 0.5 * size;
+	if (snow)
+	{
+		// the eddies of the wind turn the flakes about its way, the more the stronger it blows: the flakes of an eddy go
+		// together, the next eddy a little another way. the field drifts with the wind: world less the offset of the largest
+		// box is a place in the air, the same for all the boxes
+		move += wind_eddy(world - offsets[2].xyz, sizes.z, timing.x) * (0.2 * sizes.w);
+	}
 	float opacity = timing.z * presence;
 	// fading out with the distance from the camera, round and over the outer half of the reach of the box, so a box shows no
 	// walls where its particles wrap around: going against the wind (or driving), the denser smaller boxes take over gradually
