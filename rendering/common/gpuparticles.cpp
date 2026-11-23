@@ -48,7 +48,7 @@ struct precipitation_kind
 	double wind;
 };
 precipitation_kind constexpr RAIN{7.f, 0.025f, 0.5f, 0.6f, 0.6f, 0.5};
-precipitation_kind constexpr SNOW{1.1f, 0.015f, 0.85f, 0.25f, 0.9f, 0.9};
+precipitation_kind constexpr SNOW{1.6f, 0.015f, 0.85f, 0.25f, 0.9f, 0.9};
 // the camera faster than this from a frame to the next was moved, not driven or flown
 double constexpr CAMERA_JUMP{120.0};
 

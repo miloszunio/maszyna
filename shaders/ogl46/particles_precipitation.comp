@@ -44,7 +44,7 @@ void main()
 	// the speed of the fall is (16 + k) / 16 of the common one, so a whole number of sizes of the box (16 of them) of the common
 	// fall is a whole number of them for every particle, and the fall can be kept within 16 sizes
 	float pace = (16.0 + floor(particle_random(state) * 7.0) - 3.0) / 16.0;
-	float width = snow ? mix(0.004, 0.012, particle_random(state)) : mix(0.0012, 0.0025, particle_random(state));
+	float width = snow ? mix(0.002, 0.006, particle_random(state)) : mix(0.0012, 0.0025, particle_random(state));
 	vec3 move = vec3(velocity.xyz) + vec3(0.0, -velocity.w * pace, 0.0);
 	vec3 place = home + offsets[box].xyz - vec3(0.0, offsets[box].w * pace, 0.0);
 	// where the edge of the streak starts to fade, in its radii, and the share of its opacity it keeps
@@ -52,10 +52,10 @@ void main()
 	float presence = 1.0;
 	if (snow)
 	{
-		// a few big flakes right at the camera, out of focus: wide, blurred all over, see-through
+		// a few bigger flakes right at the camera (8 to 15 mm), out of focus: blurred all over, see-through
 		if ((box == 0U) && (particle_random(state) < 0.04))
 		{
-			width = mix(0.015, 0.03, particle_random(state));
+			width = mix(0.008, 0.015, particle_random(state));
 			blur = 0.0;
 			presence = 0.3;
 		}
