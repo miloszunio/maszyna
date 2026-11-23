@@ -78,9 +78,11 @@ void main()
 	// within the box around the camera
 	vec3 world = mod(place, size) - 0.5 * size;
 	float opacity = timing.z * presence;
-	// fading at the walls of the box, where the particles wrap around, and right at the camera
-	vec3 walls = abs(world) / (0.5 * size);
-	opacity *= 1.0 - smoothstep(0.7, 1.0, max(max(walls.x, walls.y), walls.z));
+	// fading out with the distance from the camera, round and over the outer half of the reach of the box, so a box shows no
+	// walls where its particles wrap around: going against the wind (or driving), the denser smaller boxes take over gradually
+	// instead of the snow starting at a plane a few metres ahead. and fading right at the camera
+	float reach = length(world) / (0.5 * size);
+	opacity *= 1.0 - smoothstep(0.45, 1.0, reach);
 	opacity *= smoothstep(0.15, 0.6, length(world));
 	// none under the roofs, the bridges, in the tunnels
 	opacity *= 1.0 - sky_occlusion_cover(world);
