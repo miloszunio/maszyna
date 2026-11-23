@@ -30,16 +30,16 @@ layout(location = 7) uniform mat4 view;
 layout(location = 11) uniform vec4 options;
 layout(location = 12) uniform vec4 planes[5];
 
-// the eddies of the wind at a place in the air which drifts with it, a field of about unit size changing smoothly over a few
-// metres and over a second or two. its waves are whole numbers of them over Period (the largest box), so it has no seam where
+// the eddies of the wind at a place in the air which drifts with it, a field of about unit size changing smoothly over 3 to
+// 4 metres and over a second or two. its waves are whole numbers of them over Period (the largest box), so it has no seam where
 // the place wraps around
 vec3 wind_eddy(vec3 place, float period, float seconds)
 {
 	vec3 turn = place * (6.2831853 / period);
 	return vec3(
-		sin(dot(turn, vec3(5.0, 3.0, 2.0)) + 1.1 * seconds) + 0.5 * sin(dot(turn, vec3(-3.0, 2.0, 7.0)) + 1.9 * seconds),
-		0.5 * sin(dot(turn, vec3(2.0, -6.0, 4.0)) + 1.4 * seconds),
-		sin(dot(turn, vec3(-4.0, 3.0, 5.0)) + 1.3 * seconds) + 0.5 * sin(dot(turn, vec3(6.0, -2.0, -3.0)) + 2.3 * seconds)) * 0.67;
+		sin(dot(turn, vec3(10.0, 6.0, 4.0)) + 1.1 * seconds) + 0.5 * sin(dot(turn, vec3(-7.0, 5.0, 15.0)) + 1.9 * seconds),
+		0.5 * sin(dot(turn, vec3(4.0, -13.0, 9.0)) + 1.4 * seconds),
+		sin(dot(turn, vec3(-9.0, 6.0, 11.0)) + 1.3 * seconds) + 0.5 * sin(dot(turn, vec3(13.0, -4.0, -7.0)) + 2.3 * seconds)) * 0.67;
 }
 
 void main()
@@ -79,15 +79,18 @@ void main()
 		vec2 angle = frequency * timing.x + phase;
 		place.xz += amplitude * sin(angle);
 		move.xz += amplitude * frequency * cos(angle);
+		// and each flake wanders a little off the way of its eddy, slowly, more in a stronger wind
+		vec3 wander = vec3(particle_random(state), particle_random(state), particle_random(state)) * 6.2831853;
+		move += vec3(1.0, 0.5, 1.0) * (0.1 * sizes.w) * sin(wander + vec3(0.7, 0.9, 0.8) * timing.x);
 	}
 	// within the box around the camera
 	vec3 world = mod(place, size) - 0.5 * size;
 	if (snow)
 	{
-		// the eddies of the wind turn the flakes about its way, the more the stronger it blows: the flakes of an eddy go
-		// together, the next eddy a little another way. the field drifts with the wind: world less the offset of the largest
+		// the eddies of the wind turn the flakes about its way, the more the stronger it blows (up to about 0.3 of its speed):
+		// the flakes of an eddy go together, the next eddy, 3 to 4 m away, another way. the field drifts with the wind: world less the offset of the largest
 		// box is a place in the air, the same for all the boxes
-		move += wind_eddy(world - offsets[2].xyz, sizes.z, timing.x) * (0.2 * sizes.w);
+		move += wind_eddy(world - offsets[2].xyz, sizes.z, timing.x) * (0.3 * sizes.w);
 	}
 	float opacity = timing.z * presence;
 	// fading out with the distance from the camera, round and over the outer half of the reach of the box, so a box shows no
