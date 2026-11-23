@@ -166,11 +166,19 @@ float snow_coverage(vec3 world, vec3 worldnormal, out float depth, out float exp
 		float isheated = (kind > SNOW_TRACKED + SNOW_HEATED * 0.5) ? 1.0 : 0.0;
 		kind -= isheated * SNOW_HEATED;
 		float istracked = (kind > SNOW_TRACKED * 0.5) ? 1.0 : 0.0;
-		// under a roof, the deck of a bridge, the vault of a tunnel: none
+		// under a roof, the deck of a bridge, the vault of a tunnel: only what the wind blew in under the edge
 		bool roofed = (istracked < 0.5) && (cell.z < SNOW_NO_CEILING) && (height < cell.z - 0.1);
 		// the heads of the rails the wheels keep clean
 		bool railhead = (istracked > 0.5) && (height > cell.z + 0.01) && (height < cell.z + 0.06);
-		if ((false == roofed) && (false == railhead) && (height > ground - 0.5))
+		if (roofed && (height > ground - 0.5))
+		{
+			// under a roof only what the wind blew in under its edge lies (snow_drift.comp, opening(): the depth there is what
+			// came in, none further in), on the ground and what's low on it; nothing falls on the things standing higher
+			float inside = 1.0 - smoothstep(cell.x - 0.05, cell.x + 0.005, height);
+			float on = snow_lying(cell.y, worldnormal.y, spots);
+			lying = max(inside * smoothstep(0.0, 0.02, cell.y), on) * (1.0 - smoothstep(0.1, 0.3, height - cell.x));
+		}
+		else if ((false == roofed) && (false == railhead) && (height > ground - 0.5))
 		{
 			// in the snow (the foot of a pole, the rails of a buried track): all of it, with an edge a few centimetres high
 			float inside = 1.0 - smoothstep(cell.x - 0.05, cell.x + 0.005, height);
