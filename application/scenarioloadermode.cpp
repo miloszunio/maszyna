@@ -112,6 +112,7 @@ bool scenarioloader_mode::update() {
 	WriteLog( "Scenario loading time: " + std::to_string( std::chrono::duration_cast<std::chrono::seconds>( std::chrono::system_clock::now() - timestart ).count() ) + " seconds" );
 	// TODO: implement and use next mode cue
 
+	// the loading screen stays, saying the graphics are being prepared, until the programs are ready (above).
 	// at the top of the screen: the bottom is taken by the trivia and by the texts some backgrounds carry. the interface
 	// of this mode is always the loader's, made in the constructor
 	m_userinterface->set_progress(std::string{});

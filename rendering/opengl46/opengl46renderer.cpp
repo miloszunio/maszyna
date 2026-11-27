@@ -32,6 +32,11 @@ http://mozilla.org/MPL/2.0/.
 #include "rendering/editoroverlay.h"
 #include <imgui/imgui_impl_opengl3.h>
 
+#include <algorithm>
+#include <format>
+#include <string_view>
+#include <vector>
+
 //#define EU07_DEBUG_OPENGL
 
 int constexpr EU07_PICKBUFFERSIZE{ 1024 }; // size of (square) textures bound with the pick framebuffer
@@ -61,6 +66,61 @@ ErrorCallback( GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei l
         + " (" + severitystring + ") "
         + message );
 }
+
+namespace
+{
+
+// a shader the scene can't be drawn without failed: logged, and on windows the player is told the way a context which can't
+// be made is (opengl46backend.cpp), as the game closes then
+void shaders_failed(std::string_view const Reason)
+{
+	ErrorLog(std::format("invalid shader: {}", Reason));
+#ifdef _WIN32
+	auto const message{std::format(
+		"MaSzyna can't draw the scene: a shader of the OpenGL 4.6 renderer could not be compiled by the graphics driver.\n\n"
+		"Details: {}\n\n"
+		"Update the graphics driver, or check the shaders folder of the game.",
+		Reason)};
+	MessageBoxA(nullptr, message.c_str(), "MaSzyna", MB_ICONERROR | MB_OK);
+#endif
+}
+
+// the most samples a renderbuffer of the format can have; the driver lists the counts from the highest
+GLint format_samples(GLenum const Format)
+{
+	GLint counts{0};
+	::glGetInternalformativ(GL_RENDERBUFFER, Format, GL_NUM_SAMPLE_COUNTS, 1, &counts);
+	if (counts <= 0)
+		return 1;
+	std::vector<GLint> samples(static_cast<std::size_t>(counts), 1);
+	::glGetInternalformativ(GL_RENDERBUFFER, Format, GL_SAMPLES, counts, samples.data());
+	return std::ranges::max(samples);
+}
+
+// multisampling above what the driver gives the targets of the colour pass (init_viewport()) falls back to the most it gives,
+// rather than the targets failing to be made
+void clamp_multisampling()
+{
+	if (Global.iMultisampling <= 0)
+		return;
+	GLint maxsamples{1};
+	::glGetIntegerv(GL_MAX_SAMPLES, &maxsamples);
+	if (false == Global.gfx_skippipeline)
+	{
+		maxsamples = std::min({maxsamples, format_samples(Global.gfx_format_color), format_samples(Global.gfx_format_depth)});
+		if (Global.gfx_motion_vectors())
+			maxsamples = std::min(maxsamples, format_samples(Global.gfx_postfx_motionblur_format));
+	}
+	auto multisampling{Global.iMultisampling};
+	while ((multisampling > 0) && ((1 << multisampling) > maxsamples))
+		--multisampling;
+	if (multisampling == Global.iMultisampling)
+		return;
+	WriteLog(std::format("multisampling x{} not supported by the graphics driver (at most x{}), using x{}", 1 << Global.iMultisampling, maxsamples, 1 << multisampling));
+	Global.iMultisampling = multisampling;
+}
+
+} // namespace
 
 bool opengl46_renderer::Init(GLFWwindow *Window)
 {
@@ -149,7 +209,8 @@ bool opengl46_renderer::Init(GLFWwindow *Window)
 	}
 	catch (gl::shader_exception const &e)
 	{
-		ErrorLog("invalid shader: " + std::string(e.what()));
+		// the scene can't be drawn without these
+		shaders_failed(e.what());
 		return false;
 	}
 
@@ -206,28 +267,22 @@ bool opengl46_renderer::Init(GLFWwindow *Window)
 		m_scenecommandstream.reset();
 	}
 
-	try
-	{
-		m_sky.init();
-		m_weather.init();
-		m_instancecull.init();
-		for (auto &shadowcull : m_shadowcull)
-			shadowcull.init(&m_instancecull);
-		m_hiz.init();
-		m_timbers.init();
-		m_shadowfit.init();
-		m_exposure.init();
-		m_ao.init();
-		m_localshadows.init();
-		m_cabprobe.init();
-		m_skyocclusion.init();
-		m_snow.init();
-	}
-	catch (gl::shader_exception const &e)
-	{
-		ErrorLog("invalid shader: " + std::string(e.what()));
-		return false;
-	}
+	// the effects whose shaders don't compile switch themselves off (logged, and their settings put off); the scene is drawn
+	// without them. they come before the viewports, which leave out the targets of what is off
+	m_sky.init();
+	m_weather.init();
+	m_instancecull.init();
+	for (auto &shadowcull : m_shadowcull)
+		shadowcull.init(&m_instancecull);
+	m_hiz.init();
+	m_timbers.init();
+	m_shadowfit.init();
+	m_exposure.init();
+	m_ao.init();
+	m_localshadows.init();
+	m_cabprobe.init();
+	m_skyocclusion.init();
+	m_snow.init();
 
 	// better initialize with 0 to not crash driver/whole system
 	// when we forget
@@ -1495,7 +1550,10 @@ void opengl46_renderer::draw_debug_ui()
     if (ImGui::Begin("Instance culling"))
     {
         char const *modes[]{"cpu", "gpu, drawn from its result", "cpu, compared with the gpu"};
-        ImGui::Combo("instance culling (gfx.gpucull)", &Global.gfx_gpucull, modes, IM_ARRAYSIZE(modes));
+        if (m_instancecull.available())
+            ImGui::Combo("instance culling (gfx.gpucull)", &Global.gfx_gpucull, modes, IM_ARRAYSIZE(modes));
+        else
+            ImGui::TextUnformatted("(instance culling on the gpu not available, see the log)");
         if (Global.gfx_gpucull == 1)
         {
             ImGui::Checkbox("leave out instances hidden behind the depth drawn before them (gfx.gpucull.occlusion)", &Global.gfx_gpucull_occlusion);
@@ -1748,13 +1806,20 @@ void opengl46_renderer::Render_pass(viewport_config &vp, rendermode const Mode)
         if (vp.main && !vp.custom_backbuffer) // TODO: update window sizes also for extra viewports
             target_size = Global.fb_size;
 
-		// the motion blur only when something in the view moves: the vehicle of the camera, or a vehicle drawn in the last frame.
+		// the camera with no vehicle of its own (freefly, the editor) blurs the world with its own movement, as a vehicle does with
+		// its (rendering/common/freecameramotion.h)
+		if (vp.main && (Global.pCamera.m_owner != nullptr))
+			m_freecamera.reset();
+		auto const freecameramovement{(vp.main && (Global.pCamera.m_owner == nullptr)) ? m_freecamera.next_frame(Global.pCamera.Pos) : glm::vec3{0.f}};
+		// the motion blur only when something in the view moves: the vehicle of the camera, the camera with no vehicle of its own,
+		// or a vehicle drawn in the last frame.
 		// with nothing moving the velocity is zero everywhere, the blur takes a single sample of each pixel and gives back the
 		// image it was given, so the velocity target, its resolve and the blur are left out and the picture stays the same.
 		// a vehicle setting off is blurred from its second frame, when its velocity is still far below a pixel
 		auto const motionblur{
 		    Global.gfx_postfx_motionblur_enabled
 		    && (m_vehiclesmoved
+		        || (freecameramovement != glm::vec3{0.f})
 		        || ((Global.pCamera.m_owner != nullptr) && (Global.pCamera.m_owner->get_future_movement() != glm::dvec3{0.0})))};
 
 		if (!Global.gfx_skippipeline)
@@ -1814,6 +1879,12 @@ void opengl46_renderer::Render_pass(viewport_config &vp, rendermode const Mode)
 			auto const *vehicle = Global.pCamera.m_owner;
 			glm::mat4 mv = OpenGLMatrices.data(GL_MODELVIEW);
 			future = glm::translate(mv, -glm::vec3(vehicle->get_future_movement())) * glm::inverse(mv);
+		}
+		else if (freecameramovement != glm::vec3{0.f})
+		{
+			// with the temporal anti-aliasing the velocities to the last frame hold the movement of the camera already
+			glm::mat4 mv = OpenGLMatrices.data(GL_MODELVIEW);
+			future = glm::translate(mv, -freecameramovement) * glm::inverse(mv);
 		}
 
         // the cluster grid and its lists of lights are kept up only while something reads them: the shading or the heatmap.
@@ -2109,7 +2180,9 @@ if (!Global.gfx_skippipeline)
 			if (Global.gfx_postfx_bloom && vp.bloom)
 			{
 				bloomtexture = m_exposure.bloom(*vp.bloom, *vp.main2_tex, *model_ubo, model_ubs);
-				bloomlevels = vp.bloom->sizes.size();
+				// none when its programs aren't there
+				if (bloomtexture != nullptr)
+					bloomlevels = vp.bloom->sizes.size();
 			}
 			model_ubs.param[0] = m_exposure.tonemap_params(bloomlevels);
 			// the dither goes to the last pass before the window: the chromatic aberration, when it follows
@@ -3408,6 +3481,8 @@ void opengl46_renderer::Bind_Material( material_handle const Material, TSubModel
 			return;
 		}
 
+		// the cache may have been marked stale by the python upload thread
+		opengl_texture::sync_unit_cache();
 		GLuint lastdiff = 0;
 		size_t i;
 		for (i = 0; i < gl::MAX_TEXTURES; i++)
@@ -3659,7 +3734,8 @@ int opengl46_renderer::Prepass_Class( material_handle const Material )
 		"detail_normalmap", "detail_normalmap_specgloss", "normalmap", "normalmap_specgloss",
 		"reflmap", "reflmap_specgloss", "shadowlessnormalmap", "shadowlessnormalmap_specgloss",
 		"sunlessnormalmap", "sunlessnormalmap_specgloss",
-		"trackblend", "trackblend_normalmap", "trackblend_specgloss" };
+		"trackblend", "trackblend_normalmap", "trackblend_specgloss",
+		"pbr", "pbr_detail", "pbr_coat" };
 	static std::unordered_set<std::string> const solid { "colored", "default_0", "terrain", "water", "water_specgloss", "invalid" };
 	auto prepassclass { 0 };
 	for( auto const &shader : m_shaders ) {
@@ -3909,8 +3985,11 @@ opengl46_renderer::indirect_counts opengl46_renderer::Render_Instances_Indirect_
 				++index;
 				continue;
 			}
-			if( prepassclass == 2 ) {
-				m_textures.bind( 0, texture );
+			// a texture which isn't there (yet) would leave the one bound before to the alpha test. the draw is left to the colour
+			// pass, which tests and writes its depth as usual
+			if( ( prepassclass == 2 ) && ( false == m_textures.mark_as_used( texture ).bind( 0 ) ) ) {
+				++index;
+				continue;
 			}
 			auto const &draw { m_indirectdraws[ index ] };
 			if( multidrawprogram != nullptr ) {
@@ -4013,6 +4092,11 @@ opengl46_renderer::indirect_counts opengl46_renderer::Render_Instances_Indirect_
 	for( std::size_t index = 0; index < count; ) {
 		auto const &draw { m_indirectdraws[ index ] };
 		auto const texture { Indirect_Shadow_Texture( draw.material ) };
+		if( ( texture != null_handle ) && ( false == m_textures.mark_as_used( texture ).bind( 0 ) ) ) {
+			// a texture which isn't there (yet) would leave the one bound before to the alpha test; no shadow until it is
+			++index;
+			continue;
+		}
 		auto *multidrawprogram {
 			m_indirectmultidraw ?
 				( m_cubeshadows ?
@@ -4028,9 +4112,6 @@ opengl46_renderer::indirect_counts opengl46_renderer::Render_Instances_Indirect_
 				&& ( m_indirectcommands[ last ].indexed == m_indirectcommands[ index ].indexed )
 				&& ( Indirect_Shadow_Texture( m_indirectdraws[ last ].material ) == texture ) ) {
 				++last;
-			}
-			if( texture != null_handle ) {
-				m_textures.bind( 0, texture );
 			}
 			multidrawprogram->bind();
 			auto const drawcount { static_cast<std::uint32_t>( last - index ) };
@@ -5029,7 +5110,7 @@ std::uint32_t opengl46_renderer::walk_instances(glm::mat4 const *Modelviews, std
 
 bool opengl46_renderer::walk_timbers_gpu() const
 {
-	return true;
+	return m_timbers.gpu();
 }
 
 bool opengl46_renderer::walk_timbers_place(std::vector<TTrack *> const &Tracks, bool const Restart)
@@ -5503,6 +5584,7 @@ void opengl46_renderer::Update_Pick_Control()
 
 void opengl46_renderer::Forget_Node(scene::basic_node const *Node)
 {
+	m_locallights.forget(Node);
 	if (m_picksceneryitem == Node)
 		m_picksceneryitem = nullptr;
 	std::replace_if(m_picksceneryitems.begin(), m_picksceneryitems.end(), [Node](scene::basic_node const *Item) { return Item == Node; }, nullptr);
@@ -5811,6 +5893,13 @@ std::pair<std::size_t, std::size_t> opengl46_renderer::Prewarm_Shaders( double c
 		gfx::userdata_array userdata;
 		prewarm.bank = Create_Bank();
 		prewarm.triangle = Insert( vertices, userdata, prewarm.bank, GL_TRIANGLES );
+		if( false == m_multidrawprograms.empty() ) {
+			// the variants of the multi draws read the model block of the draw from a storage buffer, which the frames bind for
+			// their multi draws only. drawn here with a plain draw, they read the block of the draw 0; without a buffer there
+			// the draw would be undefined
+			prewarm.draws = std::make_unique<gl::ssbo>( static_cast<GLsizeiptr>( sizeof( gl::model_ubs ) ), gl::MODEL_DRAW_SSBO_BINDING );
+			prewarm.draws->update( model_ubs );
+		}
 		if( false == prewarm.target->is_complete() ) {
 			ErrorLog( "the programs of the materials weren't prepared: the target of the drawing can't be made" );
 			prewarm.next = prewarm.programs.size();
@@ -5837,6 +5926,10 @@ std::pair<std::size_t, std::size_t> opengl46_renderer::Prewarm_Shaders( double c
 	::glViewport( 0, 0, 4, 4 );
 	::glEnable( GL_DEPTH_TEST );
 	model_ubo->update( model_ubs );
+	if( prewarm.draws != nullptr ) {
+		// every multi draw of a frame binds its own blocks there afterwards (Bind_Indirect_Blocks())
+		prewarm.draws->bind_base();
+	}
 	while( ( prewarm.next < prewarm.programs.size() ) && ( std::chrono::steady_clock::now() < until ) ) {
 		prewarm.programs[ prewarm.next ]->bind();
 		// as the opaque things are drawn, and as the translucent ones are
@@ -7173,6 +7266,7 @@ bool opengl46_renderer::Init_caps()
 		WriteLog("shadows map size capped at " + std::to_string(m_shadowbuffersize) + "p");
 	}
 
+	clamp_multisampling();
 	if (Global.iMultisampling)
 	{
 		WriteLog("using multisampling x" + std::to_string(1 << Global.iMultisampling));

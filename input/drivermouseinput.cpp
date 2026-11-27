@@ -616,6 +616,9 @@ drivermouse_input::default_bindings() {
         { "maxcurrent_sw:", {
             motoroverloadrelaythresholdtoggle,
             none } },
+        { "autorelay_sw:", {
+            notchingrelaytoggle,
+            none } },
         { "waterpumpbreaker_sw:", {
             waterpumpbreakertoggle,
             none } },
@@ -636,6 +639,12 @@ drivermouse_input::default_bindings() {
             none } },
         { "oilfuelpump_sw:", {
             oilfuelpumptoggle,
+            none } },
+        { "tractionmode_sw:", {
+            tractionmodetoggle,
+            none } },
+        { "genset_sw:", {
+            gensettoggle,
             none } },
         { "motorblowersfront_sw:", {
             motorblowerstogglefront,

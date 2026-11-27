@@ -448,7 +448,13 @@ state_serializer::deserialize_firstinit( cParser &Input, scene::scratch_data &Sc
         // TBD: postpone loading furter and only load required blocks during the simulation?
 		if (false == Scratchpad.binary.terrain_included)
 		{
-			Region->deserialize(Scratchpad.name);
+			if (false == Region->deserialize(Scratchpad.name))
+			{
+				// the file looked whole to is_scene() but its content is damaged. the geometry it holds is missing from this
+				// session, as the text definitions were skipped already. the file is the game's own copy of the text, so it
+				// goes, and the next start loads the text and writes it anew
+				Region->discard_scene(Scratchpad.name);
+			}
 		}
 		else
 		{
@@ -1944,7 +1950,7 @@ state_serializer::export_nodes_to_stream(std::ostream &scmfile, bool Dirty) cons
 	}
 }
 
-TAnimModel *state_serializer::create_model(const std::string &src, const std::string &name, const glm::dvec3 &position) {
+TAnimModel *state_serializer::create_model(const std::string &src, const std::string &name, const glm::dvec3 &position, scene::layer_handle const Layer) {
 	cParser parser(src);
 	parser.getTokens(); // "node"
 	parser.getTokens(2); // ranges
@@ -1955,7 +1961,8 @@ TAnimModel *state_serializer::create_model(const std::string &src, const std::st
 	parser.getTokens(2); // name, type
 	nodedata.name = name;
 	nodedata.type = "model";
-	nodedata.layer = scene::Layers.active(); // null_handle unless the scenery was opened for editing
+	// null_handle unless the scenery was opened for editing
+	nodedata.layer = Layer != null_handle ? Layer : scene::Layers.active();
 
 	scene::scratch_data scratch;
 

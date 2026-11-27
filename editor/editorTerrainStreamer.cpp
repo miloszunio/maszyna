@@ -22,6 +22,7 @@ http://mozilla.org/MPL/2.0/.
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 
 // how far the heavy work of the editor got, shown while the screen is frozen with an hourglass (application/editormode.cpp);
@@ -622,12 +623,8 @@ void terrain_streamer::update(glm::dvec3 const &Camera)
 	auto const target{Camera + ahead};
 
 	// the pieces cut out near the camera: made anew as it moves on, and for the ones waiting for their ground, now and then
-	if (false == m_manifest.patches.empty() && false == m_waterchanged)
-	{
-		auto const moved{glm::distance(glm::dvec2{Camera.x, Camera.z}, m_patchcentre)};
-		if (moved > patch_move || (m_patchpending && m_patchloaded && now - m_patchtried > 1.0))
-			m_waterchanged = true;
-	}
+	if (false == m_waterchanged && patches_due(Camera, now))
+		m_waterchanged = true;
 	if (m_waterchanged)
 	{
 		m_patchtried = now;
@@ -1078,6 +1075,44 @@ bool terrain_streamer::absent(chunk_key const &Key) const
 	if (pack == m_packs.end() || pack->second.status == pack_state::state::unknown || pack->second.status == pack_state::state::loading)
 		return false;
 	return pack->second.status != pack_state::state::ready || false == pack->second.file->has(Key);
+}
+
+bool terrain_streamer::in_walk(chunk_key const &Key) const
+{
+	// the circle update() walks around the camera and around where it's heading
+	auto const within = [this, &Key](chunk_key const &Centre) {
+		auto const dx{Key.first - Centre.first};
+		auto const dz{Key.second - Centre.second};
+		return std::abs(dx) <= m_walkradius && std::abs(dz) <= m_walkradius && dx * dx + dz * dz <= (m_walkradius + 1) * (m_walkradius + 1);
+	};
+	return within(m_walkhere) || within(m_walkthere);
+}
+
+bool terrain_streamer::chunk_coming(chunk_key const &Key) const
+{
+	if (m_chunks.contains(Key) || m_removed.contains(Key))
+		return false;
+	if (m_loading.contains(Key))
+		return true;
+	// a chunk the walk doesn't reach at this distance isn't loaded, so it isn't waited for: it's taken in when the camera comes near
+	if (false == in_walk(Key))
+		return false;
+	// still to come while its pack isn't read yet, or it's in its pack; not there where the pack is read without it
+	auto const pack{m_packs.find(heightmap::pack_of(Key))};
+	if (pack == m_packs.end() || pack->second.status == pack_state::state::unknown || pack->second.status == pack_state::state::loading)
+		return true;
+	return pack->second.status == pack_state::state::ready && pack->second.file->has(Key);
+}
+
+bool terrain_streamer::ground_coming(glm::dvec2 const &Low, glm::dvec2 const &High) const
+{
+	auto const first{heightmap::chunk_at(Low.x, Low.y)};
+	auto const last{heightmap::chunk_at(High.x, High.y)};
+	for (auto z{std::min(first.second, last.second)}; z <= std::max(first.second, last.second); ++z)
+		for (auto x{std::min(first.first, last.first)}; x <= std::max(first.first, last.first); ++x)
+			if (chunk_coming(chunk_key{x, z}))
+				return true;
+	return false;
 }
 
 bool terrain_streamer::exists(chunk_key const &Key) const
@@ -1605,35 +1640,6 @@ bool terrain_streamer::paint(double X, double Z, double Radius, double Strength,
 	});
 }
 
-namespace
-{
-// smooth noise of -1..1 in waves of about Scale metres, the same at the same place every time
-double edge_noise(double const X, double const Z, double const Scale)
-{
-	auto const hash = [](std::int64_t const Ix, std::int64_t const Iz) {
-		auto h{static_cast<std::uint64_t>(Ix) * 0x9E3779B97F4A7C15ull ^ static_cast<std::uint64_t>(Iz) * 0xC2B2AE3D27D4EB4Full};
-		h ^= h >> 31;
-		h *= 0xBF58476D1CE4E5B9ull;
-		h ^= h >> 29;
-		return static_cast<double>(h & 0xffffff) / static_cast<double>(0xffffff) * 2.0 - 1.0;
-	};
-	auto const octave = [&](double const U, double const V) {
-		auto const iu{std::floor(U)};
-		auto const iv{std::floor(V)};
-		auto const fu{U - iu};
-		auto const fv{V - iv};
-		auto const su{fu * fu * (3.0 - 2.0 * fu)};
-		auto const sv{fv * fv * (3.0 - 2.0 * fv)};
-		auto const x{static_cast<std::int64_t>(iu)};
-		auto const z{static_cast<std::int64_t>(iv)};
-		auto const a{hash(x, z) + (hash(x + 1, z) - hash(x, z)) * su};
-		auto const b{hash(x, z + 1) + (hash(x + 1, z + 1) - hash(x, z + 1)) * su};
-		return a + (b - a) * sv;
-	};
-	auto const scale{std::max(0.5, Scale)};
-	return std::clamp(0.7 * octave(X / scale, Z / scale) + 0.3 * octave(X / scale * 2.7 + 17.3, Z / scale * 2.7 - 9.1), -1.0, 1.0);
-}
-} // namespace
 
 bool terrain_streamer::fill(std::vector<glm::dvec2> const &Outline, double Feather, std::uint16_t Layer, double Strength)
 {
@@ -1678,7 +1684,7 @@ bool terrain_streamer::fill(std::vector<glm::dvec2> const &Outline, double Feath
 		// signed distance from the outline, inside positive, the edge shifted by the noise, led smoothly through the blend
 		auto distance{inside ? nearest : -nearest};
 		if (Noise > 0.0)
-			distance += Noise * edge_noise(Px, Pz, NoiseScale);
+			distance += Noise * heightmap::natural_noise(Px, Pz, NoiseScale, 0);
 		if (Feather <= 0.0)
 			return distance > 0.0 ? Strength : 0.0;
 		auto const t{std::clamp((distance + margin) / Feather, 0.0, 1.0)};
@@ -1869,8 +1875,10 @@ bool terrain_streamer::cut_area(glm::dvec2 const &Min, glm::dvec2 const &Max, bo
 			for (int ix = xs.first; ix <= xs.second; ++ix)
 			{
 				auto &sample{data->hole_mask[static_cast<std::size_t>(iz) * (data->holes + 1) + ix]};
-				// a marked cut leaves the holes there are as they are, a marked close closes its own only
-				auto const kept{marked && (Cut ? sample != 0 : sample != Mark)};
+				// a marked cut leaves the holes there are as they are, a marked close closes its own only; the holes cut by hand (the
+				// Holes tool, the Fill section) leave the holes of the fields as they are both ways: a field is closed only by giving
+				// it back, and its mesh never stands over closed ground
+				auto const kept{marked ? (Cut ? sample != 0 : sample != Mark) : sample == kFieldHole};
 				if (sample == value || kept || false == Inside(low.x + ix * step, low.y + iz * step))
 					continue;
 				sample = value;
@@ -2758,6 +2766,65 @@ void terrain_streamer::clear_water(bool const Touch)
 	m_watershapes.clear();
 }
 
+gfx::geometry_handle terrain_streamer::water_geometry(gfx::vertex_array Vertices)
+{
+	// the geometry of water made before is filled anew, so editing the water doesn't pile up geometry
+	gfx::userdata_array nouserdata;
+	gfx::geometry_handle geometry{0, 0};
+	if (false == m_waterfree.empty())
+	{
+		geometry = m_waterfree.back();
+		m_waterfree.pop_back();
+		GfxRenderer->Replace(Vertices, nouserdata, geometry, GL_TRIANGLES);
+		return geometry;
+	}
+	if (m_waterbank.bank == 0 && m_waterbank.chunk == 0)
+		m_waterbank = GfxRenderer->Create_Bank();
+	return GfxRenderer->Insert(Vertices, nouserdata, m_waterbank, GL_TRIANGLES);
+}
+
+double terrain_streamer::reach_of_patches()
+{
+	// as far as the chunks are drawn, their holes with them: never a hole without the surface over it
+	return std::max(patch_reach, static_cast<double>(Global.BaseDrawRange) * std::max(1.0, static_cast<double>(Global.fDistanceFactor)) + heightmap::chunk_size);
+}
+
+std::vector<std::size_t> terrain_streamer::patches_in_reach(glm::dvec2 const &Centre) const
+{
+	std::vector<std::size_t> within;
+	auto const reach{reach_of_patches()};
+	for (std::size_t index = 0; index < m_manifest.patches.size(); ++index)
+	{
+		auto const &patch{m_manifest.patches[index]};
+		if (patch.paint)
+			continue; // laid into the paint of the chunks, no mesh of its own
+		glm::dvec2 boxlow;
+		glm::dvec2 boxhigh;
+		patch.bounds(boxlow, boxhigh);
+		if (m_hascamera && glm::distance(glm::clamp(Centre, boxlow, boxhigh), Centre) > reach)
+			continue;
+		within.push_back(index);
+	}
+	return within;
+}
+
+bool terrain_streamer::patches_due(glm::dvec3 const &Camera, double const Now)
+{
+	if (m_manifest.patches.empty())
+		return false;
+	if (m_patchpending && m_patchloaded && Now - m_patchtried > 1.0)
+		return true;
+	glm::dvec2 const centre{Camera.x, Camera.z};
+	if (glm::distance(centre, m_patchcentre) <= patch_move)
+		return false;
+	// the painted fields (tens of thousands of them cut along the tracks) have no mesh, and the water doesn't move: made again only
+	// when the separate pieces within the reach change
+	if (patches_in_reach(centre) != m_patchesbuilt)
+		return true;
+	m_patchcentre = centre;
+	return false;
+}
+
 void terrain_streamer::build_water()
 {
 	m_waterchanged = false;
@@ -2804,21 +2871,8 @@ void terrain_streamer::build_water()
 				vertices.push_back(vertex);
 				reach = std::max(reach, glm::length(point - centroid));
 			}
-		// the geometry of water made before is filled anew, so editing the water doesn't pile up geometry
-		gfx::userdata_array nouserdata;
 		water_shape entry;
-		if (false == m_waterfree.empty())
-		{
-			entry.geometry = m_waterfree.back();
-			m_waterfree.pop_back();
-			GfxRenderer->Replace(vertices, nouserdata, entry.geometry, GL_TRIANGLES);
-		}
-		else
-		{
-			if (m_waterbank.bank == 0 && m_waterbank.chunk == 0)
-				m_waterbank = GfxRenderer->Create_Bank();
-			entry.geometry = GfxRenderer->Insert(vertices, nouserdata, m_waterbank, GL_TRIANGLES);
-		}
+		entry.geometry = water_geometry(std::move(vertices));
 		if (entry.geometry.chunk == 0)
 			continue;
 		// two bounding vertices give the shape its area, the triangles are in the geometry
@@ -2848,19 +2902,10 @@ void terrain_streamer::build_water()
 	// ground not loaded yet waits for it
 	m_patchcentre = glm::dvec2{m_camera.x, m_camera.z};
 	m_patchpending = false;
-	// as far as the chunks are drawn, their holes with them: never a hole without the surface over it
-	auto const reach_of_patches{std::max(patch_reach, static_cast<double>(Global.BaseDrawRange) * std::max(1.0, static_cast<double>(Global.fDistanceFactor)) +
-	                                                      heightmap::chunk_size)};
-	for (auto const &patch : m_manifest.patches)
+	m_patchesbuilt = patches_in_reach(m_patchcentre);
+	for (auto const index : m_patchesbuilt)
 	{
-		if (patch.paint)
-			continue; // laid into the paint of the chunks, no mesh of its own
-		glm::dvec2 boxlow;
-		glm::dvec2 boxhigh;
-		patch.bounds(boxlow, boxhigh);
-		auto const nearest{glm::clamp(m_patchcentre, boxlow, boxhigh)};
-		if (m_hascamera && glm::distance(nearest, m_patchcentre) > reach_of_patches)
-			continue;
+		auto const &patch{m_manifest.patches[index]};
 		auto const surface = [&](double const X, double const Z, double &Height) {
 			if (false == patch.follow)
 			{
@@ -2927,20 +2972,8 @@ void terrain_streamer::build_water()
 			vertex.tangent = {static_cast<float>(along.x), 0.f, static_cast<float>(along.y), 1.f};
 			vertices.push_back(vertex);
 		}
-		gfx::userdata_array nouserdata;
 		water_shape entry;
-		if (false == m_waterfree.empty())
-		{
-			entry.geometry = m_waterfree.back();
-			m_waterfree.pop_back();
-			GfxRenderer->Replace(vertices, nouserdata, entry.geometry, GL_TRIANGLES);
-		}
-		else
-		{
-			if (m_waterbank.bank == 0 && m_waterbank.chunk == 0)
-				m_waterbank = GfxRenderer->Create_Bank();
-			entry.geometry = GfxRenderer->Insert(vertices, nouserdata, m_waterbank, GL_TRIANGLES);
-		}
+		entry.geometry = water_geometry(std::move(vertices));
 		if (entry.geometry.chunk == 0)
 			continue;
 		auto const reach{glm::length(high - low) * 0.5};
@@ -2955,6 +2988,14 @@ void terrain_streamer::build_water()
 		entry.section = &section;
 		m_watershapes.push_back(entry);
 	}
+}
+
+void terrain_streamer::patches(std::vector<heightmap::surface_patch> Patches)
+{
+	remember_manifest();
+	m_manifest.patches = std::move(Patches);
+	m_manifestchanged = true;
+	m_waterchanged = true;
 }
 
 

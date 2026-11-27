@@ -55,15 +55,6 @@ int generate_nodebank_previews(int Argc, char *Argv[]);
 #include <string>
 #include <utilities/Globals.h>
 
-// lets the log service write what is still queued and stops it; does nothing once Application.exit() has done that
-static void stop_log_service()
-{
-	Global.applicationQuitOrder = true;
-	auto const it = Global.threads.find("LogService");
-	if (it != Global.threads.end() && it->second.joinable())
-		it->second.join();
-}
-
 namespace
 {
 
@@ -82,7 +73,7 @@ void finish_log()
 [[noreturn]] void end_test_run(std::string_view const Reason)
 {
 	simulation::test().conclude(simulation::test_result::error, Reason);
-	// the last seconds of the physics logs, which the runner of the tests reads: a second at most is waited for them
+	// the last two seconds of the physics logs, which the runner of the tests reads
 	PhysicsLogs.stop();
 	finish_log();
 	fflush(stdout);
@@ -142,6 +133,8 @@ int main(int argc, char *argv[])
 	// init start timestamp
 	Global.startTimestamp = std::chrono::steady_clock::now();
 
+	// a start that failed ends with an error code, so whoever started the simulator (the starter) can tell it
+	// from a closing; how the simulator ends after a start that worked stays as it was
 	int exitcode{0};
 
 	// quick short-circuit for standalone e3d export
@@ -219,14 +212,14 @@ int main(int argc, char *argv[])
 		}
 #else
 		// elsewhere one not caught here ends the simulator through std::terminate, with no word in the log. on
-		// Windows it is left to CrashHandler, whose dump shows where it was thrown
+		// Windows it is left to the crash report (utilities/crashdump.cpp), whose dump shows where it was thrown
 		catch (std::exception const &Error)
 		{
 			ErrorLog("Critical error: " + std::string(Error.what()));
 			exitcode = 1;
 		}
 #endif
-		// the last seconds of the physics logs, a second at most, also after an error caught above; Application.exit() stops them
+		// the last two seconds of the physics logs, also after an error caught above; Application.exit() stops them
 		// otherwise, and a second stop only writes what came since
 		PhysicsLogs.stop();
 		// after a failed start or an error caught above the log thread still runs, and what it hasn't written yet
@@ -235,7 +228,6 @@ int main(int argc, char *argv[])
 		if (initresult < 0)
 			exitcode = 1;
 	}
-	stop_log_service();
 #ifndef _WIN32
 	fflush(stdout);
 	fflush(stderr);

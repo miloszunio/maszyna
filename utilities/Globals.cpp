@@ -460,7 +460,8 @@ bool global_settings::ConfigParseGraphics(cParser& Parser, const std::string& to
         else if (GfxRenderer == "vulkan14")
             GfxRenderer = "vulkan";
 
-        if ((GfxRenderer != "default") && (GfxRenderer != "vulkan"))
+        // "null" draws nothing and loads no textures, for the test runs
+        if ((GfxRenderer != "default") && (GfxRenderer != "vulkan") && (GfxRenderer != "null"))
         {
             // the legacy OpenGL 2.1 renderer ("legacy", "simple" and other values) and the NVRHI renderer ("experimental") were removed
             WriteLog("eu07.ini: gfxrenderer \"" + GfxRenderer + "\" is no longer supported, using \"default\"");
@@ -685,6 +686,14 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
     if (token == "physicslog.trains")
     {
         ParseOne(Parser, WriteTrainLogFlag);
+        return true;
+    }
+
+    // the saved odometer states of the vehicles not run for this many days are dropped, 0 = never (vehicle/odometer.h)
+    if (token == "odometer.expiry")
+    {
+        ParseOne(Parser, odometer_expiry);
+        odometer_expiry = std::max(0, odometer_expiry);
         return true;
     }
 
@@ -1097,7 +1106,12 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
     {
         std::string text;
         ParseOne(Parser, text);
-        Global.random_seed = seed_of(text);
+        // nothing after the key gives no seed; anything else does, 0 too
+        if (auto const seed{seed_given(text)})
+        {
+            Global.random_seed = *seed;
+            Global.random_seed_given = true;
+        }
         return true;
     }
 
@@ -1767,6 +1781,9 @@ void global_settings::ConfigParse(cParser& Parser, config_source const Source)
             break;
 
         if (ConfigParse_gfx(Parser, token))
+            continue;
+
+        if (ConfigParse_gfx_lamps(Parser, token))
             continue;
 
         if (ConfigParseGeneral(Parser, token))
@@ -2520,6 +2537,32 @@ global_settings::ConfigParse_gfx_sky( cParser &Parser, std::string_view const To
     return true;
 }
 
+bool
+global_settings::ConfigParse_gfx_lamps( cParser &Parser, std::string_view const Token ) {
+
+    // a list of names separated with |, or "no" for none
+    auto const readlist = [&Parser]( std::string &Value ) {
+        Parser.getTokens( 1 );
+        Parser >> Value;
+        if( Value == "no" ) { Value.clear(); } };
+    auto const readvalue = [&Parser]( float &Value, float const Min, float const Max ) {
+        Parser.getTokens( 1 );
+        Parser >> Value;
+        Value = std::clamp( Value, Min, Max ); };
+
+    if( Token == "gfx.lights.points.near" ) {
+        Parser.getTokens( 1 );
+        Parser >> gfx_lights_points_near; }
+    else if( Token == "gfx.lights.stars" ) { readlist( gfx_lights_stars ); }
+    else if( Token == "gfx.lights.freespot.mincone" ) { readvalue( gfx_lights_freespot_mincone, 0.f, 89.f ); }
+    else if( Token == "gfx.lights.lamps.gain" ) { readvalue( gfx_lights_lamps_gain, 0.1f, 10.f ); }
+    else if( Token == "gfx.lights.lamps.range" ) { readvalue( gfx_lights_lamps_range, 0.f, 10000.f ); }
+    else if( Token == "gfx.lights.hideglow" ) { readlist( gfx_lights_hideglow ); }
+    else { return false; }
+
+    return true;
+}
+
 void
 global_settings::export_as_text( std::ostream &Output ) const {
 
@@ -2570,6 +2613,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "sound.efx.airabsorption", AudioAirAbsorption );
     export_as_text( Output, "physicslog", WriteLogFlag );
     export_as_text( Output, "physicslog.trains", WriteTrainLogFlag );
+    export_as_text( Output, "odometer.expiry", odometer_expiry );
     if( BlackBox ) {
         export_as_text( Output, "blackbox", *BlackBox );
     }
@@ -2916,6 +2960,12 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "gfx.lights.compartment.intensity", gfx_lights_compartment_intensity );
     export_as_text( Output, "gfx.lights.cab.intensity", gfx_lights_cab_intensity );
     export_as_text( Output, "gfx.lights.cab.bounce", gfx_lights_cab_bounce );
+    export_as_text( Output, "gfx.lights.points.near", gfx_lights_points_near );
+    export_as_text( Output, "gfx.lights.stars", gfx_lights_stars.empty() ? std::string{ "no" } : gfx_lights_stars );
+    export_as_text( Output, "gfx.lights.freespot.mincone", gfx_lights_freespot_mincone );
+    export_as_text( Output, "gfx.lights.lamps.gain", gfx_lights_lamps_gain );
+    export_as_text( Output, "gfx.lights.lamps.range", gfx_lights_lamps_range );
+    export_as_text( Output, "gfx.lights.hideglow", gfx_lights_hideglow.empty() ? std::string{ "no" } : gfx_lights_hideglow );
     export_as_text( Output, "gfx.cabprobe", std::string{ gfx_cabprobe == 3 ? "high" : gfx_cabprobe == 2 ? "medium" : gfx_cabprobe == 1 ? "low" : "no" } );
     export_as_text( Output, "gfx.cabprobe.interval", gfx_cabprobe_interval );
     export_as_text( Output, "gfx.cabprobe.bounce", gfx_cabprobe_bounce );

@@ -26,8 +26,12 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/utilities.h"
 
 #include <algorithm>
+#include <bit>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <mutex>
 #include <unordered_set>
 
 namespace
@@ -53,6 +57,25 @@ VkPrimitiveTopology topology_class(VkPrimitiveTopology const Topology)
 	default:
 		return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 	}
+}
+
+// the instances of a draw (one when it isn't instanced) within the window of the ring the pass set reads, from its first one on:
+// walk_instances() places at most a window of them, those past it aren't drawn. the instances of a culled pass aren't in the window
+std::uint32_t drawn_instances(std::size_t const Count, std::uint32_t const First, VkDeviceSize const Capacity, bool const Culled)
+{
+	if (Count == 0)
+	{
+		return 1;
+	}
+	if (Culled)
+	{
+		return static_cast<std::uint32_t>(Count);
+	}
+	if (First >= Capacity)
+	{
+		return 0;
+	}
+	return static_cast<std::uint32_t>(std::min<VkDeviceSize>(Count, Capacity - First));
 }
 
 vk14::vertex_layout layout_of(vk14::vertex_kind const Kind)
@@ -1805,7 +1828,7 @@ void vulkan14_renderer::walk_glare_draw(TSubModel *Submodel, gfx::geometry_handl
 {
 	// the point of the light wasn't seen by the occlusion query of the last frame done by the gpu
 	auto const &visible{m_context->scene.glare_visible};
-	auto const lookup{visible.find(Submodel)};
+	auto const lookup{visible.find(vk14::glare_point{Submodel, TSubModel::iInstance})};
 	if ((lookup != visible.end()) && (false == lookup->second))
 	{
 		return;
@@ -1816,7 +1839,9 @@ void vulkan14_renderer::walk_glare_draw(TSubModel *Submodel, gfx::geometry_handl
 void vulkan14_renderer::walk_light_query(TSubModel *Submodel, bool const Begin)
 {
 	auto &draw{*m_draw};
-	if (false == draw.rendering)
+	// the points seen in the view of the colour pass, which draws the glare; the queries of a frame are numbered by the main thread
+	// alone (a walker draws the cab into the shadow maps at the same time)
+	if ((false == draw.rendering) || (m_main != nullptr) || (m_renderpass.draw_mode != rendermode::color))
 	{
 		return;
 	}
@@ -1830,7 +1855,7 @@ void vulkan14_renderer::walk_light_query(TSubModel *Submodel, bool const Begin)
 			return;
 		}
 		draw.query = static_cast<std::uint32_t>(submodels.size());
-		submodels.push_back(Submodel);
+		submodels.push_back(vk14::glare_point{Submodel, TSubModel::iInstance});
 		draw.commands->begin_query(scene.occlusion_pools[m_context->slot], draw.query, 0);
 	}
 	else if (draw.query != ~0u)
@@ -1910,15 +1935,20 @@ std::uint32_t vulkan14_renderer::push_draw_block()
 	auto slice{window.open ? draw.draws_cache.allocate_before(draws.stride, draws.stride, window.base, window.base + draws.window) : vk14::ring_slice{}};
 	if (false == bool(slice))
 	{
-		slice = draw.draws_cache.allocate(draws.stride, draws.stride);
+		// the part of the ring held ran out: the next one lies further on, mostly still within the window, which then stays where it is
+		slice = (window.open ? draw.draws_cache.allocate_after(draws.stride, draws.stride, window.base) : draw.draws_cache.allocate(draws.stride, draws.stride));
 		if (false == bool(slice))
 		{
+			draws.report_full("the blocks of the draws");
 			return ~0u;
 		}
-		// a new window of the blocks, the pass set is bound with its offset
-		window.base = slice.offset;
-		window.open = true;
-		draw.set_dirty = true;
+		if ((false == window.open) || (slice.offset + slice.size > window.base + draws.window))
+		{
+			// a new window of the blocks, the pass set is bound with its offset
+			window.base = slice.offset;
+			window.open = true;
+			draw.set_dirty = true;
+		}
 	}
 	std::memcpy(slice.data, &model_ubs, sizeof(gl::model_ubs));
 	return static_cast<std::uint32_t>((slice.offset - window.base) / draws.stride);
@@ -1942,24 +1972,36 @@ std::uint32_t vulkan14_renderer::walk_instances(glm::mat4 const *Modelviews, std
 	auto slice{window.open ? draw.instances_cache.allocate_before(size, instances.stride, window.base, window.base + instances.window) : vk14::ring_slice{}};
 	if (false == bool(slice))
 	{
-		// a new window, which begins with the identity of the draws which aren't instanced, followed by the instances
-		auto const alignment{m_context->device.caps().limits.minStorageBufferOffsetAlignment};
-		auto const block{draw.instances_cache.allocate(instances.stride + size, std::max<VkDeviceSize>(alignment, instances.stride))};
+		// what's left of the part of the ring held has no room for them: further on in the ring, never below the window (the walk
+		// draws instances it placed earlier after it placed others, Flush_Timbers(): their indices count from the start of the window,
+		// which stays where it is as long as the new ones lie within it). with room for the identity a new window begins with
+		auto const alignment{std::max<VkDeviceSize>(m_context->device.caps().limits.minStorageBufferOffsetAlignment, instances.stride)};
+		auto const block{window.open ? draw.instances_cache.allocate_after(instances.stride + size, alignment, window.base) : draw.instances_cache.allocate(instances.stride + size, alignment)};
 		if (false == bool(block))
 		{
-			// the ring of the frame is full: the instances are drawn where the draws which aren't instanced are
-			window.open = false;
+			// the ring of the frame is full: the instanced draws are left out (draw_chunk())
+			instances.report_full("the instances");
+			draw.instances_lost = true;
 			return 0;
 		}
-		glm::mat4 const one{1.f};
-		std::memcpy(block.data, &one, sizeof(one));
-		window.base = block.offset;
-		window.open = true;
-		draw.set_dirty = true;
-		slice = block;
-		slice.data += instances.stride;
-		slice.offset += instances.stride;
-		slice.size = size;
+		if (window.open && (block.offset + block.size <= window.base + instances.window))
+		{
+			slice = block;
+			slice.size = size;
+		}
+		else
+		{
+			// a new window, which begins with the identity of the draws which aren't instanced, followed by the instances
+			glm::mat4 const one{1.f};
+			std::memcpy(block.data, &one, sizeof(one));
+			window.base = block.offset;
+			window.open = true;
+			draw.set_dirty = true;
+			slice = block;
+			slice.data += instances.stride;
+			slice.offset += instances.stride;
+			slice.size = size;
+		}
 	}
 	std::memcpy(slice.data, Modelviews, static_cast<std::size_t>(size));
 	return static_cast<std::uint32_t>((slice.offset - window.base) / instances.stride);
@@ -2061,6 +2103,19 @@ void vulkan14_renderer::draw_chunk(gfx::geometry_handle const &Geometry, bool co
 		// the depth of the scene: what the programs of the prepass don't draw, and no points or lines
 		return;
 	}
+	if ((m_current_instance_count > 0) && draw.instances_lost)
+	{
+		// the matrices of the instances aren't in their ring (walk_instances())
+		m_prepassincomplete = (m_prepassincomplete || draw.depthpass);
+		return;
+	}
+	auto const instances{drawn_instances(m_current_instance_count, m_current_instance_base, m_context->scene.instances.window / m_context->scene.instances.stride, draw.cull_sets != nullptr)};
+	if (instances == 0)
+	{
+		// all of them past the window of their ring (walk_instances() places at most a window of them)
+		m_prepassincomplete = (m_prepassincomplete || draw.depthpass);
+		return;
+	}
 	auto &ctx{*m_context};
 	auto &scene{ctx.scene};
 	auto const commands{draw.commands};
@@ -2111,7 +2166,6 @@ void vulkan14_renderer::draw_chunk(gfx::geometry_handle const &Geometry, bool co
 		draw.vertices = chunk.vertices;
 		draw.userdata = chunk.userdata;
 	}
-	auto const instances{m_current_instance_count > 0 ? static_cast<std::uint32_t>(m_current_instance_count) : 1u};
 	auto const firstinstance{m_current_instance_count > 0 ? m_current_instance_base : 0u};
 	if (chunk.indices != VK_NULL_HANDLE)
 	{
@@ -2202,10 +2256,23 @@ std::string list_value(std::string const &Field)
 	return result;
 }
 
-std::string pipeline_list_path()
+std::filesystem::path pipeline_list_path()
 {
 	auto const path{user_config_path("cache")};
-	return (path.empty() ? std::string{"cache/vulkan14/pipelines.txt"} : (path / "vulkan14" / "pipelines.txt").string());
+	return (path.empty() ? std::filesystem::path{"cache/vulkan14/pipelines.txt"} : (path / "vulkan14" / "pipelines.txt"));
+}
+
+// what a line of the list of the pipelines may hold: the list is a file of the user's profile, which a crash or an editor can leave
+// with anything in it, and its values go to the making of pipelines by the driver
+bool pipeline_record_valid(vk14::scene_pipeline_record const &Record, std::uint32_t const Vertices, std::uint32_t const Topology)
+{
+	auto const format = [](VkFormat const Format) {
+		// the formats of the core, which the targets of the passes are of
+		return static_cast<std::uint32_t>(Format) <= static_cast<std::uint32_t>(VK_FORMAT_ASTC_12x12_SRGB_BLOCK);
+	};
+	return (Vertices <= static_cast<std::uint32_t>(vk14::vertex_kind::particle_instance)) && (Topology <= static_cast<std::uint32_t>(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN)) &&
+	       (Record.blending <= static_cast<std::uint32_t>(vk14::blend_mode::no_colour)) && format(Record.colour[0]) && format(Record.colour[1]) && format(Record.depth) &&
+	       std::has_single_bit(Record.samples) && (Record.samples <= 8) && (Record.view_mask <= 0x3fu) && (Record.settings < 64u);
 }
 
 // the number of pipelines the list keeps; the oldest go
@@ -2258,8 +2325,6 @@ bool vk14::scene_pipeline_record::parse(std::string const &Line)
 		{
 			values[i] = static_cast<std::uint32_t>(std::stoul(fields[6 + i]));
 		}
-		vertices = static_cast<vertex_kind>(values[0]);
-		topology = static_cast<VkPrimitiveTopology>(values[1]);
 		blending = values[2];
 		colour = {static_cast<VkFormat>(values[3]), static_cast<VkFormat>(values[4])};
 		colours = std::min<std::uint32_t>(values[5], 2);
@@ -2267,6 +2332,12 @@ bool vk14::scene_pipeline_record::parse(std::string const &Line)
 		samples = values[7];
 		view_mask = values[8];
 		settings = values[9];
+		if (false == pipeline_record_valid(*this, values[0], values[1]))
+		{
+			return false;
+		}
+		vertices = static_cast<vertex_kind>(values[0]);
+		topology = static_cast<VkPrimitiveTopology>(values[1]);
 	}
 	catch (std::exception const &)
 	{
@@ -2274,6 +2345,31 @@ bool vk14::scene_pipeline_record::parse(std::string const &Line)
 	}
 	return true;
 }
+
+namespace
+{
+
+// the settings of the game the shaders of the scene take as specialization constants, for the targets of a pass
+std::uint32_t scene_pipeline_settings(vk14::target_formats const &Targets)
+{
+	auto const motion{Targets.colours > 1};
+	return (Global.gfx_shadergamma ? 1u : 0u) | (Global.gfx_shadowmap_enabled ? 2u : 0u) | (Global.gfx_envmap_enabled ? 4u : 0u) | (motion ? 8u : 0u) | 16u | (Global.gfx_extraeffects ? 32u : 0u);
+}
+
+// the key a pipeline of a program is kept by in the map of the program (vk14::scene_program::pipelines)
+std::uint64_t scene_pipeline_key(vk14::target_formats const &Targets, vk14::blend_mode const Blend, VkPrimitiveTopology const Primitiveclass, std::uint32_t const Settings)
+{
+	return (static_cast<std::uint64_t>(Targets.id)) | (static_cast<std::uint64_t>(Blend) << 16) | (static_cast<std::uint64_t>(Primitiveclass) << 24) | (static_cast<std::uint64_t>(Settings) << 32);
+}
+
+// the program has the pipeline of the key, made or found unable to be made
+bool has_scene_pipeline(vk14::scene_program &Program, std::uint64_t const Key)
+{
+	std::scoped_lock lock(Program.mutex);
+	return Program.pipelines.contains(Key);
+}
+
+} // namespace
 
 // the pipeline of the program for the targets of the pass, the blending and the class of the primitive, made the first time it's
 // asked for; bound with the primitive as dynamic state. false: it can't be made, or it's being made by the background threads for
@@ -2286,8 +2382,8 @@ bool vulkan14_renderer::bind_scene_pipeline(vk14::scene_program &Program, vk14::
 	auto const primitiveclass{topology_class(topology)};
 	// the settings of the game the shaders take as specialization constants
 	auto const motion{Targets.colours > 1};
-	std::uint32_t const settings{(Global.gfx_shadergamma ? 1u : 0u) | (Global.gfx_shadowmap_enabled ? 2u : 0u) | (Global.gfx_envmap_enabled ? 4u : 0u) | (motion ? 8u : 0u) | 16u | (Global.gfx_extraeffects ? 32u : 0u)};
-	auto const key{(static_cast<std::uint64_t>(Targets.id)) | (static_cast<std::uint64_t>(Blend) << 16) | (static_cast<std::uint64_t>(primitiveclass) << 24) | (static_cast<std::uint64_t>(settings) << 32)};
+	auto const settings{scene_pipeline_settings(Targets)};
+	auto const key{scene_pipeline_key(Targets, Blend, primitiveclass, settings)};
 	VkPipeline pipeline{VK_NULL_HANDLE};
 	if ((draw.lastprogram == &Program) && (draw.lastkey == key))
 	{
@@ -2296,6 +2392,7 @@ bool vulkan14_renderer::bind_scene_pipeline(vk14::scene_program &Program, vk14::
 	else
 	{
 		auto found{false};
+		auto pending{false};
 		{
 			std::lock_guard<std::mutex> lock(Program.mutex);
 			auto const lookup{Program.pipelines.find(key)};
@@ -2304,6 +2401,10 @@ bool vulkan14_renderer::bind_scene_pipeline(vk14::scene_program &Program, vk14::
 				pipeline = lookup->second;
 				found = true;
 			}
+			else
+			{
+				pending = Program.pending.contains(key);
+			}
 		}
 		if (false == found)
 		{
@@ -2311,6 +2412,11 @@ bool vulkan14_renderer::bind_scene_pipeline(vk14::scene_program &Program, vk14::
 			auto const single{(false == motion) && (Targets.colours > 0)};
 			if ((draw.async || (m_main != nullptr)) && Global.gfx_vulkan_asyncresources && ctx.background.running())
 			{
+				if (pending)
+				{
+					// being made by the background threads: the draws go without it till it's there, none of them asks for it again
+					return false;
+				}
 				// made ahead (the list of the last session), or made for another program of the same shaders: taken at once
 				if (false == ctx.find_scene_pipeline(Program, Targets, Blend, primitiveclass, settings, single, pipeline))
 				{
@@ -2443,7 +2549,7 @@ bool vulkan14_renderer::context::find_scene_pipeline(vk14::scene_program &Progra
 }
 
 void vulkan14_renderer::context::queue_scene_pipeline(vk14::scene_program &Program, vk14::target_formats const &Targets, vk14::blend_mode const Blend, VkPrimitiveTopology const Primitiveclass,
-                                             std::uint32_t const Settings, bool const Single, std::uint64_t const Key)
+                                             std::uint32_t const Settings, bool const Single, std::uint64_t const Key, bool const Late)
 {
 	auto &ctx{*this};
 	{
@@ -2454,7 +2560,10 @@ void vulkan14_renderer::context::queue_scene_pipeline(vk14::scene_program &Progr
 			return;
 		}
 	}
-	++ctx.pipelines_late;
+	if (Late)
+	{
+		++ctx.pipelines_late;
+	}
 	// the program and the renderer outlive the background threads (stopped first when the scene goes)
 	ctx.background.add([this, program = &Program, targets = Targets, Blend, Primitiveclass, Settings, Single, Key]() {
 		auto const pipeline{make_scene_pipeline(*program, targets, Blend, Primitiveclass, Settings, Single)};
@@ -2462,6 +2571,110 @@ void vulkan14_renderer::context::queue_scene_pipeline(vk14::scene_program &Progr
 		program->pipelines.emplace(Key, pipeline);
 		program->pending.erase(Key);
 	});
+}
+
+// the pipelines the scene loaded will draw with most: those of the programs of its materials for the colour of the main view, opaque
+// and blended, and those of the shadows. what else a frame asks for (the variants of the gpu culling, the passes of the extra
+// views, the reflections) is made when it's first needed, as before
+void vulkan14_renderer::list_prewarm_pipelines()
+{
+	auto &ctx{*m_context};
+	auto &scene{ctx.scene};
+	ctx.prewarm_listed = true;
+	auto const add = [&ctx](std::shared_ptr<vk14::scene_program> const &Program, vk14::target_formats const &Targets, vk14::blend_mode const Blend) {
+		if ((Program == nullptr) || (Program->vertices != vk14::vertex_kind::scene) || (Targets.id == 0))
+		{
+			return;
+		}
+		context::prewarm_pipeline pipeline;
+		pipeline.program = Program;
+		pipeline.targets = Targets;
+		pipeline.blend = Blend;
+		pipeline.settings = scene_pipeline_settings(Targets);
+		// a shader writing the velocity without its target is reported by the validation layer (bind_scene_pipeline())
+		pipeline.single = (Targets.colours == 1);
+		pipeline.key = scene_pipeline_key(Targets, Blend, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, pipeline.settings);
+		ctx.prewarm.push_back(std::move(pipeline));
+	};
+	auto const main{std::ranges::find_if(m_viewports, [](viewport_config const &Viewport) { return Viewport.main; })};
+	auto const index{static_cast<std::size_t>(std::distance(m_viewports.begin(), main))};
+	if ((main != m_viewports.end()) && make_viewport_targets(index))
+	{
+		auto const &targets{scene.targets[index].formats};
+		for (auto const &material : scene.materials)
+		{
+			add(material.second, targets, vk14::blend_mode::none);
+			add(material.second, targets, vk14::blend_mode::scene_alpha);
+		}
+	}
+	if (Global.gfx_shadowmap_enabled)
+	{
+		add(scene.shadow, scene.shadow_formats, vk14::blend_mode::none);
+		add(scene.alpha_shadow, scene.shadow_formats, vk14::blend_mode::none);
+	}
+	vk14::log_info("pipelines made behind the loading screen: " + std::to_string(ctx.prewarm.size()));
+}
+
+// the pipelines the scene loaded will draw with, made while the loading screen is shown: by the background threads where they run,
+// otherwise here, for about Milliseconds a call. a pipeline made for a draw instead would leave the draw out for a few frames (the
+// background threads) or hold the frame while it's made. the pipelines of the list of the last session are waited for as well,
+// and counted in what's returned
+std::pair<std::size_t, std::size_t> vulkan14_renderer::Prewarm_Shaders(double const Milliseconds)
+{
+	if (m_context == nullptr)
+	{
+		return {0, 0};
+	}
+	auto &ctx{*m_context};
+	if (false == ctx.prewarm_listed)
+	{
+		list_prewarm_pipelines();
+	}
+	auto const background{Global.gfx_vulkan_asyncresources && ctx.background.running()};
+	if (background)
+	{
+		// handed over once, made ahead of what the draws ask for later
+		for (; ctx.prewarm_next < ctx.prewarm.size(); ++ctx.prewarm_next)
+		{
+			auto const &pipeline{ctx.prewarm[ctx.prewarm_next]};
+			if (false == has_scene_pipeline(*pipeline.program, pipeline.key))
+			{
+				ctx.queue_scene_pipeline(*pipeline.program, pipeline.targets, pipeline.blend, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, pipeline.settings, pipeline.single, pipeline.key, false);
+			}
+		}
+	}
+	else
+	{
+		auto const start{std::chrono::steady_clock::now()};
+		while ((ctx.prewarm_next < ctx.prewarm.size()) && (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() < Milliseconds))
+		{
+			auto const &pipeline{ctx.prewarm[ctx.prewarm_next]};
+			++ctx.prewarm_next;
+			if (has_scene_pipeline(*pipeline.program, pipeline.key))
+			{
+				continue;
+			}
+			auto const made{ctx.make_scene_pipeline(*pipeline.program, pipeline.targets, pipeline.blend, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, pipeline.settings, pipeline.single)};
+			std::scoped_lock lock(pipeline.program->mutex);
+			pipeline.program->pipelines.emplace(pipeline.key, made);
+		}
+	}
+	auto const done{static_cast<std::size_t>(std::ranges::count_if(ctx.prewarm, [](context::prewarm_pipeline const &Pipeline) { return has_scene_pipeline(*Pipeline.program, Pipeline.key); }))};
+	// the pipelines of the list of the last session count too, up to 4096 of them from any scenery played before: with a cold
+	// cache of the driver they take most of the time, and the bar moves with them. then one more step: the background threads
+	// idle, which ends the wait whatever the counts say (a task dropped is never counted as done)
+	auto const listed{ctx.warm_queued.load()};
+	auto const warmed{std::min(ctx.warm_finished.load(), listed)};
+	auto const idle{(false == background) || (ctx.background.pending() == 0)};
+	auto const total{ctx.prewarm.size() + listed + 1};
+	if (idle && (done == ctx.prewarm.size()))
+	{
+		// all made: the programs aren't held past the loading screen
+		ctx.prewarm.clear();
+		ctx.prewarm_next = 0;
+		return {total, total};
+	}
+	return {done + warmed, total};
 }
 
 // the pipelines of the list of the last session made ahead by the background threads, after the ones the draws wait for
@@ -2500,6 +2713,7 @@ void vulkan14_renderer::context::warm_scene_pipelines()
 	}
 	vk14::log_info("pipelines of the last session made ahead: " + std::to_string(records.size()));
 	auto const layout{ctx.scene.scene_layout};
+	ctx.warm_queued += records.size();
 	for (auto const &record : records)
 	{
 		ctx.background.add(
@@ -2518,6 +2732,7 @@ void vulkan14_renderer::context::warm_scene_pipelines()
 				    // the shader went or changed meanwhile
 				    vk14::log_info(std::string("a pipeline of the last session can't be made ahead: ") + Exception.what());
 			    }
+			    ++ctx.warm_finished;
 		    },
 		    false);
 	}
@@ -2542,8 +2757,9 @@ void vulkan14_renderer::context::save_scene_pipelines()
 	}
 	auto const path{pipeline_list_path()};
 	std::error_code error;
-	std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-	auto const temporary{path + ".tmp"};
+	std::filesystem::create_directories(path.parent_path(), error);
+	auto temporary{path};
+	temporary += ".tmp";
 	{
 		std::ofstream file(temporary, std::ios::trunc);
 		if (false == file.is_open())
@@ -2553,6 +2769,13 @@ void vulkan14_renderer::context::save_scene_pipelines()
 		for (auto const &record : records)
 		{
 			file << record.line() << '\n';
+		}
+		// a list which wasn't written whole (a full disk) doesn't take the place of the one there
+		file.close();
+		if (file.fail())
+		{
+			std::filesystem::remove(temporary, error);
+			return;
 		}
 	}
 	std::filesystem::rename(temporary, path, error);
@@ -2647,7 +2870,7 @@ int vulkan14_renderer::prepass_class(material_handle const Material)
 	static std::unordered_set<std::string> const alphatested{"default",           "default_1",           "default_2",    "default_detail",        "default_specgloss",
 	                                                         "detail_normalmap",  "detail_normalmap_specgloss", "normalmap", "normalmap_specgloss", "reflmap",
 	                                                         "reflmap_specgloss", "shadowlessnormalmap", "shadowlessnormalmap_specgloss", "sunlessnormalmap", "sunlessnormalmap_specgloss",
-	                                                         "trackblend",        "trackblend_normalmap", "trackblend_specgloss"};
+	                                                         "trackblend",        "trackblend_normalmap", "trackblend_specgloss", "pbr", "pbr_detail", "pbr_coat"};
 	static std::unordered_set<std::string> const solid{"colored", "default_0", "terrain", "water", "water_specgloss", "invalid"};
 	auto prepassclass{0};
 	for (auto const &program : scene.materials)

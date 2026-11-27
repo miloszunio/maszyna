@@ -7,7 +7,7 @@ obtain one at
 http://mozilla.org/MPL/2.0/.
 */
 
-// the vulkan 1.4 renderer, picked with gfxrenderer vulkan (claude/vulkan14-renderer-plan.md): the gpu, the windows with their
+// the vulkan 1.4 renderer, picked with gfxrenderer vulkan: the gpu, the windows with their
 // swapchains, the frames in flight, the memory and the uploads, the shaders and the pipelines, the pushed descriptors, the passes
 // with their barriers and gpu times, the textures and the user interface (imgui) with the launcher (the track R of the plan), and
 // the scene (the track D): the geometry, the materials, the passes of the colour of the scene with the sun shadows, the
@@ -29,6 +29,7 @@ http://mozilla.org/MPL/2.0/.
 #include "rendering/common/shadowfit.h"
 #include "rendering/common/gpuparticles.h"
 #include "rendering/common/temporalaa.h"
+#include "rendering/common/freecameramotion.h"
 #include "rendering/common/screenreflections.h"
 #include "rendering/particles.h"
 #include "model/material.h"
@@ -36,6 +37,8 @@ http://mozilla.org/MPL/2.0/.
 #include "gl/ubo.h"
 
 #include <array>
+#include <chrono>
+#include <cstddef>
 #include <functional>
 
 class world_environment;
@@ -72,6 +75,7 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	bool Render() override;
 	// the 3D sleepers and switch timbers of the tracks are drawn
 	auto Draws_Timbers() const -> bool override { return true; }
+	std::pair<std::size_t, std::size_t> Prewarm_Shaders(double const Milliseconds) override;
 	void SwapBuffers() override;
 	float Framerate() override;
 	// geometry
@@ -257,7 +261,8 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	// Count recorded draws from First with the program (a multi draw with more than one) and the state of the draws
 	bool draw_indirect(vk14::instance_cull &Cull, command_set const Set, std::size_t const First, std::uint32_t const Count, vk14::scene_program &Program, vk14::blend_mode const Blend);
 	// the variant of a program for the multi draws, nullptr when there's none
-	vk14::scene_program *multidraw_program(vk14::scene_program &Program);
+	// Pending: its shaders are being compiled by the background threads, the draws it's for are left out till they're there
+	vk14::scene_program *multidraw_program(vk14::scene_program &Program, bool &Pending);
 	vk14::instance_cull &pass_cull();
 	// the shadow maps of the lamps (vulkan14lamps.cpp, the stage P4; opengl46_renderer::Render_local_shadows() and the rest): the cab
 	// lamp, the scenery lamps, one of them, the headlights, one set of them; the culling of a map (nullptr when its instances go
@@ -452,6 +457,7 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	void end_draws();
 	// the rendering of the colour of a viewport, begun with the images cleared or again where it was
 	void begin_colour_rendering(std::size_t const Viewport, bool const Clear);
+	void resolve_colour(std::size_t const Viewport);
 	void push_constants(void const *Constants);
 	// a pipeline of the post-processing (a VkPipeline), nullptr when the shader isn't there. Encode: the colour is encoded by the
 	// shader (OUTPUT_GAMMA), -1: as gfx.shadergamma says
@@ -511,6 +517,10 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	// its own, for the gpu times). Repeated: a bit for each input read texel by texel and repeated (the noise of the ssao)
 	void post_pass(char const *Fragment, vk14::image &Target, std::vector<vk14::image *> const &Inputs, vk14::draw_constants const &Constants, char const *Pass = nullptr, unsigned const Repeated = 0);
 	bool bind_scene_pipeline(vk14::scene_program &Program, vk14::target_formats const &Targets, vk14::blend_mode const Blend, int const Topology);
+	// the images of a viewport for its size and the settings, made anew when they changed (render_scene(), Prewarm_Shaders())
+	bool make_viewport_targets(std::size_t const Index);
+	// Prewarm_Shaders(): the pipelines the scene loaded will draw with, listed the first time
+	void list_prewarm_pipelines();
 	// Triangles: the draw is of triangles, which the prepass draws (keepdepth)
 	void apply_draw_state(bool const Triangles = false);
 	void push_textures();
@@ -561,11 +571,16 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	int m_environmentcubetextureface{0};
 	int m_environmentupdateface{6};
 	bool m_environmentready{false};
+	// the pipelines made when the pipeline cache was last written to the disk in the session, and when that was (save_pipeline_cache())
+	std::size_t m_pipelinessaved{0};
+	std::chrono::steady_clock::time_point m_pipelinessavedat{};
 	double m_environmentupdatetime{0.0};
 	glm::dvec3 m_environmentupdatelocation{0.0};
 	bool m_vehiclesmoved{true};
 	// the temporal anti-aliasing of the main viewport (gfx.antialiasing taa), whose jitter and history dlss takes too
 	gfx::temporal_aa m_taa;
+	// the movement of the camera with no vehicle of its own in the main view, for the motion blur
+	gfx::free_camera_motion m_freecamera;
 	// dlss of the main viewport (gfx.antialiasing dlss): the size the scene is drawn at and the window it's upscaled to, planned at
 	// the start (0: dlss is off); the next frame starts its history anew
 	glm::ivec2 m_dlssrender{0};
@@ -635,6 +650,7 @@ class vulkan14_renderer : public gfx_renderer, public gfx::scene_walk
 	debug_stats m_laststats;
 
 	void update_info();
+	void save_pipeline_cache();
 	// the lines of the debug panel about the threads of the renderer other than the recording ones (the stages M2, M3, M5, M6)
 	std::string background_info() const;
 	// the debug windows (vulkan14debug.cpp, opengl46_renderer::draw_debug_ui()), the lines of the cullings and of the scene for them
