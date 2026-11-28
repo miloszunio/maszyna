@@ -61,8 +61,8 @@ struct submodel
 {
 	std::string name;
 	glm::ivec3 colour{255};
-	float near{0.f};
-	float far{0.f};
+	float closest{0.f};
+	float farthest{0.f};
 };
 
 // the triangles of a part the filter keeps, as a submodel; nothing is written when none is kept
@@ -107,7 +107,7 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 	auto const &colour{Model.colour};
 	Out << std::format("Parent: none\nType: Mesh\nName: {}\nAnim: false\nAmbient: {} {} {}\nDiffuse: {} {} {}\n", Model.name, colour.r, colour.g, colour.b, colour.r, colour.g, colour.b)
 	    << "Specular: 0 0 0\nSelfIllum: false\nWire: false\nWireSize: 1\nOpacity: 1\nMap: none\n"
-	    << std::format("MaxDistance: {}\nMinDistance: {}\n", Model.far, Model.near) << "Transform:\n 1 0 0 0\n 0 1 0 0\n 0 0 1 0\n 0 0 0 1\n\n"
+	    << std::format("MaxDistance: {}\nMinDistance: {}\n", Model.farthest, Model.closest) << "Transform:\n 1 0 0 0\n 0 1 0 0\n 0 0 1 0\n 0 0 0 1\n\n"
 	    << "NumIndices: " << indices.size() << "\n";
 	for (std::size_t index = 0; index < indices.size(); index += 3)
 		Out << std::format("{} {} {}\n", indices[index], indices[index + 1], indices[index + 2]);
@@ -171,9 +171,9 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 	for (auto const &level : Levels)
 	{
 		auto const index{static_cast<std::size_t>(std::max(0, level.level))};
-		auto const near{index == 0 || index > Settings.distances.size() ? 0.f : Settings.distances[index - 1]};
-		auto const far{index < Settings.distances.size() ? Settings.distances[index] : 3000.f};
-		auto const named{[&level, near, far](std::string_view const Name, glm::ivec3 const &Colour) { return submodel{std::format("lod{}_{}", level.level, Name), Colour, near, far}; }};
+		auto const closest{index == 0 || index > Settings.distances.size() ? 0.f : Settings.distances[index - 1]};
+		auto const farthest{index < Settings.distances.size() ? Settings.distances[index] : 3000.f};
+		auto const named{[&level, closest, farthest](std::string_view const Name, glm::ivec3 const &Colour) { return submodel{std::format("lod{}_{}", level.level, Name), Colour, closest, farthest}; }};
 		if (auto const *bark{level.find(part::bark)})
 		{
 			// the trunk in the colour of the bark, the branches in that of the twigs: the white birch has dark twigs

@@ -185,7 +185,7 @@ std::string read_mix_line(std::vector<std::string_view> const &Words, mixes &Mix
 		return {};
 	}
 	if (key == "near")
-		return Words.size() == 4 && number(Words[1], Mixes.near.water) && number(Words[2], Mixes.near.track) && number(Words[3], Mixes.near.road) ?
+		return Words.size() == 4 && number(Words[1], Mixes.reach.water) && number(Words[2], Mixes.reach.track) && number(Words[3], Mixes.reach.road) ?
 		           std::string{} :
 		           std::string{"near takes the metres of the water, the tracks and a road"};
 	if (key == "dominant")
@@ -318,7 +318,7 @@ mixes mixes::defaults()
 std::string mixes::write() const
 {
 	std::string text{"# TreeGenX: the mixes of species, a mix for each kind of place\n"};
-	text += std::format("near {} {} {}\ndominant {}\n", near.water, near.track, near.road, dominant);
+	text += std::format("near {} {} {}\ndominant {}\n", reach.water, reach.track, reach.road, dominant);
 	for (std::size_t index = 0; index < settings_count; ++index)
 	{
 		text += std::format("\nmix {}\n", setting_names[index]);
@@ -364,7 +364,7 @@ std::string choose(context const &Place, mixes const &Mixes, std::uint32_t const
 	// the dominant species of the stand, as often as set
 	if (false == Place.forest.species.empty() && first < Mixes.dominant)
 		return Place.forest.species;
-	auto chosen{draw(Mixes.of(setting_of(Place, Mixes.near)), Place.height, second)};
+	auto chosen{draw(Mixes.of(setting_of(Place, Mixes.reach)), Place.height, second)};
 	if (chosen.empty())
 		chosen = draw(Mixes.of(setting::open), Place.height, second);
 	return chosen;
