@@ -443,6 +443,9 @@ struct global_settings {
     // keep them out of the instanced draws) are culled with the instances as well, each one a group of its own, in every pass
     // culled on the gpu, and with 1 drawn from the result. models with billboards stay on the cpu
     bool gfx_gpucull_models = true;
+    // TreeGenX (model/TreeGenXModels.cpp): the share of the leaves of a full tree the trees of the pool carry; the models made are
+    // kept apart for each share
+    float treegenx_share = 0.4f;
     // the buckets of instances of a scene cell lying wholly beyond their range (the largest range of their instances and of
     // the submodels of their model) are left out of a pass before the culling, the gpu one included, which would leave out
     // each of their instances anyway

@@ -161,6 +161,7 @@ set(SOURCES
 "utilities/crashdump.cpp"
 "utilities/crashdump_writer.cpp"
 "model/MdlMngr.cpp"
+"model/TreeGenXModels.cpp"
 "world/MemCell.cpp"
 "model/Model3d.cpp"
 "world/mtable.cpp"
@@ -247,6 +248,7 @@ set(SOURCES
 "editor/editorTerrainStreamer.cpp"
 "editor/editorTerrainStreamerFiczery.cpp"
 "editor/editorZielsko.cpp"
+"editor/editorTreeGenX.cpp"
 "editor/editorRailData.cpp"
 "editor/editorRailDesign.cpp"
 "editor/editorStructure.cpp"
@@ -254,6 +256,7 @@ set(SOURCES
 "editor/editorScatter.cpp"
 "editor/editorParcel.cpp"
 "application/editormodezielsko.cpp"
+"application/editormodetreegenx.cpp"
 "application/editormoderails.cpp"
 "editor/editorOrthophoto.cpp"
 "editor/editorHttp.cpp"
@@ -798,7 +801,7 @@ set(CORE_SOURCES
 "world/timetablereader.cpp"
 )
 add_library(eu07_core STATIC ${CORE_SOURCES})
-target_link_libraries(eu07_core PUBLIC eu07_settings)
+target_link_libraries(eu07_core PUBLIC eu07_settings eu07_trees)
 set_target_properties(eu07_core PROPERTIES
 	ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
 	FOLDER "libraries")
@@ -1205,7 +1208,9 @@ add_library(eu07_trees STATIC
 	"world/trees/treespeciesbuiltin.cpp"
 	"world/trees/treeskeleton.cpp"
 	"world/trees/treemesh.cpp"
-	"world/trees/treeexport.cpp")
+	"world/trees/treeexport.cpp"
+	"world/trees/treepool.cpp"
+	"world/trees/treehabitat.cpp")
 target_include_directories(eu07_trees PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" ${GLM_INCLUDE_DIR})
 if (MSVC)
 	target_compile_options(eu07_trees PRIVATE /utf-8 /fp:precise)

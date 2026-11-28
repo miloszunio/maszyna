@@ -52,6 +52,8 @@ http://mozilla.org/MPL/2.0/.
 #include "editor/editorClips.hpp"
 #include "editor/editorIcons.hpp"
 #include "editor/editorZielsko.hpp"
+#include "editor/editorTreeGenX.hpp"
+#include "world/trees/treeskeleton.h"
 #include "editor/editorRailData.hpp"
 #include "editor/editorRailDesign.hpp"
 #include "application/scriptedinput.h"
@@ -773,6 +775,7 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	void fill_terrain_area();
 	// our own members (ficzery2): the features, the road profile and the structures, the hourglass
 #include "application/editormodeficzery.h"
+#include "application/editormodetreegenx.h"
 	// the camera over a point of the plan, looking down at it
 	void go_to_plan(glm::dvec2 const &Plan);
 	// the brush, the hovered chunk and the outlines of water drawn over the viewport

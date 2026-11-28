@@ -589,6 +589,7 @@ editor_mode::editor_mode() {
 		render_object_menu();
 		render_view_menu();
 		render_map_menu();
+		render_treegenx_menu();
 		render_help_menu();
 	});
 	m_roadtool.settings.normalize();
@@ -1722,6 +1723,7 @@ bool editor_mode::update()
     render_outside_area_hint();
     render_switch_designer();
     render_environment_window();
+    render_treegenx_window();
     if (m_terrain_open)
         render_terrain_chunks_window();
     else
@@ -2361,6 +2363,7 @@ void editor_mode::draw_terrain_overlay()
     }
     if (m_features_open && m_feature_tool == feature_tool::zielsko)
         draw_zielsko_preview(drawlist);
+    draw_treegenx_overlay(drawlist);
     if (m_features_open && m_feature_tool == feature_tool::rails)
         draw_rails_preview(drawlist);
     if (m_features_open)
@@ -8253,6 +8256,15 @@ void editor_mode::on_mouse_button(int const Button, int const Action, int const 
             area_click(Global.shiftState);
         else
             m_area_drawing.dragged = -1;
+        m_input.mouse.button(Button, Action);
+        return;
+    }
+
+    // the brush and the outline of TreeGenX take the left button while they're on
+    if (treegenx_takes_click() && Button == GLFW_MOUSE_BUTTON_LEFT)
+    {
+        if (is_press(Action))
+            treegenx_click(Global.shiftState);
         m_input.mouse.button(Button, Action);
         return;
     }

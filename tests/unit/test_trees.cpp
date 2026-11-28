@@ -3,11 +3,16 @@
 #include "doctest.h"
 
 #include "world/trees/treeexport.h"
+#include "world/trees/treehabitat.h"
 #include "world/trees/treemath.h"
+#include "world/trees/treepool.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -271,4 +276,158 @@ TEST_CASE("trees: the text model has every level of detail and drops the leaves 
 	CHECK(winter.find("leaves") == std::string::npos);
 	// the oak keeps its dry leaves over the winter
 	CHECK(write(oak, trees::season::winter).find("lod0_leaves0") != std::string::npos);
+}
+
+TEST_CASE("treegenx: a variant of the pool is named and read back")
+{
+	trees::variant made;
+	made.species = "dab_szypulkowy";
+	made.height = 14;
+	made.grown = trees::form::forest;
+	made.index = 2;
+	CHECK(made.name() == "dab_szypulkowy_h14_f_v2");
+	CHECK(made.model() == "treegenx/dab_szypulkowy_h14_f_v2");
+	for (auto const name : {"dab_szypulkowy_h14_f_v2", "treegenx/dab_szypulkowy_h14_f_v2.t3d", "models/treegenx/dab_szypulkowy_h14_f_v2"})
+	{
+		CAPTURE(name);
+		auto const read{trees::parse_variant(name)};
+		REQUIRE(read.has_value());
+		CHECK(read->species == "dab_szypulkowy");
+		CHECK(read->height == 14);
+		CHECK(read->grown == trees::form::forest);
+		CHECK(read->index == 2);
+	}
+	CHECK_FALSE(trees::parse_variant("drzewa/dab01").has_value());
+	CHECK_FALSE(trees::parse_variant("dab_h14_x_v2").has_value());
+	CHECK_FALSE(trees::parse_variant("dab_h0_o_v2").has_value());
+	CHECK_FALSE(trees::parse_variant("dab_h14_o_v0").has_value());
+}
+
+TEST_CASE("treegenx: a tree gets its variant and size from its seed, as tall as the data")
+{
+	trees::pool_settings pool;
+	auto const first{trees::place("brzoza_brodawkowata", 17.3f, trees::form::open, 77, pool)};
+	auto const again{trees::place("brzoza_brodawkowata", 17.3f, trees::form::open, 77, pool)};
+	CHECK(first.model.name() == again.model.name());
+	CHECK(first.yaw == again.yaw);
+	CHECK(first.model.index >= 1);
+	CHECK(first.model.index <= pool.variants);
+	CHECK(first.scale.y * static_cast<float>(first.model.height) == doctest::Approx(17.3f));
+	CHECK(first.scale.x == doctest::Approx(first.scale.y).epsilon(0.15));
+	// the classes go up by the step: a class is never more than half a step off the tree
+	for (float height = 2.f; height < 40.f; height += 0.7f)
+	{
+		auto const of{static_cast<float>(trees::class_height(height, pool))};
+		CHECK(of / height < 1.f + pool.step);
+		CHECK(height / of < 1.f + pool.step);
+	}
+	// the variants of a species of a height spread over the pool
+	std::set<int> used;
+	for (std::uint32_t seed = 0; seed < 200; ++seed)
+		used.insert(trees::place("sosna_zwyczajna", 20.f, trees::form::forest, seed, pool).model.index);
+	CHECK(static_cast<int>(used.size()) == pool.variants);
+}
+
+TEST_CASE("treegenx: a variant is written as a text model for its time of the year")
+{
+	auto const path{(std::filesystem::temp_directory_path() / "treegenx_test" / "mirabelka_h4_o_v1.t3d").string()};
+	trees::variant shrub;
+	shrub.species = "mirabelka";
+	shrub.height = 4;
+	shrub.index = 1;
+	std::string error;
+	REQUIRE(trees::write_variant(shrub, trees::season::spring, 0.4f, "", path, error));
+	std::ifstream file{path, std::ios::binary};
+	std::stringstream text;
+	text << file.rdbuf();
+	CHECK(text.str().find("Name: lod0_flowers") != std::string::npos);
+	CHECK(text.str().find("Name: lod1_bark") != std::string::npos);
+	CHECK_FALSE(std::filesystem::exists(path + ".part"));
+	trees::variant unknown{shrub};
+	unknown.species = "baobab";
+	CHECK_FALSE(trees::write_variant(unknown, trees::season::summer, 0.4f, "", path, error));
+	CHECK(error.find("baobab") != std::string::npos);
+	std::filesystem::remove_all(std::filesystem::path{path}.parent_path());
+	CHECK(trees::made_folder(trees::season::autumn, 0.4f) == "treegenx/autumn_40/");
+	CHECK(trees::season_of(200) == trees::season::summer);
+	CHECK(trees::season_of(10) == trees::season::winter);
+}
+
+TEST_CASE("treegenx: every species the mixes name is one the game knows")
+{
+	auto const known{trees::builtin_species()};
+	auto const mixes{trees::mixes::defaults()};
+	for (auto const &entries : mixes.entries)
+	{
+		CHECK(false == entries.empty());
+		for (auto const &entry : entries)
+		{
+			CAPTURE(entry.species);
+			CHECK(std::ranges::find(known, entry.species) != known.end());
+		}
+	}
+	for (auto const code : {"SO", "ŚW", "DB", "BK", "BRZ", "OL", "GB", "LP", "TP", "AK"})
+	{
+		CAPTURE(code);
+		CHECK(std::ranges::find(known, trees::species_of_code(code)) != known.end());
+	}
+}
+
+TEST_CASE("treegenx: the answers of the forest services are read by their words")
+{
+	auto const pine{trees::read_forest_answer("<table><tr><td>x_kod</td><td>PTLZ01</td></tr><tr><td>rodzaj</td><td>las iglasty</td></tr></table>"
+	                                          "<table><tr><td>gatunek panujący</td><td>SO</td><td>siedlisko</td><td>BMśw</td></tr></table>")};
+	CHECK(pine.kind == trees::cover::forest);
+	CHECK(pine.leaves == trees::leaf_kind::conifer);
+	CHECK(pine.species == "sosna_zwyczajna");
+	CHECK(pine.habitat == "BMśw");
+	auto const bushes{trees::read_forest_answer("<td>zarośla krzewów</td>")};
+	CHECK(bushes.kind == trees::cover::bushes);
+	auto const nothing{trees::read_forest_answer("<html><body>no features found</body></html>")};
+	CHECK(nothing.kind == trees::cover::none);
+	CHECK(nothing.species.empty());
+	// the habitat says what kind of forest it is, before the leaves
+	trees::context wet;
+	wet.forest.kind = trees::cover::forest;
+	wet.forest.habitat = "Ol";
+	trees::nearness const near;
+	CHECK(trees::setting_of(wet, near) == trees::setting::forest_wet);
+	trees::context field;
+	field.track = 12.f;
+	CHECK(trees::setting_of(field, near) == trees::setting::trackside);
+	field.water = 5.f;
+	CHECK(trees::setting_of(field, near) == trees::setting::waterside);
+}
+
+TEST_CASE("treegenx: the mixes are kept as text and read back, and a species goes only to the heights it's for")
+{
+	auto mixes{trees::mixes::defaults()};
+	mixes.dominant = 0.5f;
+	mixes.near.track = 40.f;
+	mixes.of(trees::setting::open) = {{"tarnina", 1.f, 0.f, 4.f}, {"dab_szypulkowy", 1.f, 4.f, 100.f}};
+	std::string error;
+	auto const read{trees::mixes::read(mixes.write(), error)};
+	REQUIRE_MESSAGE(read.has_value(), error);
+	CHECK(read->dominant == doctest::Approx(0.5f));
+	CHECK(read->near.track == doctest::Approx(40.f));
+	REQUIRE(read->of(trees::setting::open).size() == 2);
+	CHECK(read->of(trees::setting::open).front().tallest == doctest::Approx(4.f));
+	trees::context place;
+	for (std::uint32_t seed = 0; seed < 100; ++seed)
+	{
+		place.height = 2.5f;
+		CHECK(trees::choose(place, *read, seed) == "tarnina");
+		place.height = 20.f;
+		CHECK(trees::choose(place, *read, seed) == "dab_szypulkowy");
+	}
+	// the dominant species of the stand, about as often as set
+	place.forest.kind = trees::cover::forest;
+	place.forest.species = "buk_zwyczajny";
+	auto dominant{0};
+	for (std::uint32_t seed = 0; seed < 1000; ++seed)
+		dominant += trees::choose(place, *read, seed) == "buk_zwyczajny" ? 1 : 0;
+	CHECK(dominant > 400);
+	CHECK(dominant < 700);
+	CHECK_FALSE(trees::mixes::read("dab_szypulkowy 3\n", error).has_value());
+	CHECK(error.find("line 1") != std::string::npos);
 }

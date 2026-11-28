@@ -240,9 +240,313 @@ stiffness 0.6
 hang 2.6
 )tree"};
 
+constexpr std::string_view alder{R"tree(
+id olsza_czarna
+name "Olsza czarna"
+growth colonisation
+crown cone
+leaves oval
+height 14 28
+crown_base 0.3
+crown_width 0.4
+trunk_radius 0.016
+trunk_wobble 0.025
+trunk_lean 0.03
+attractors 3600
+influence 9
+kill 1.6
+tropism_up 0.2
+droop 0.05
+wander 0.2
+twigs 3
+twig_length 0.2
+leaf_size 0.08
+leaf_density 26
+leaf_budget 12000
+twig_radius 0.011
+bark 70 64 60
+leaf_summer 46 72 36
+leaf_spring 90 130 55
+leaf_autumn 85 95 45
+fruit 60 45 35
+fruit_size 0.014
+fruit_day 250
+bud_day 110
+full_leaf_day 140
+colour_day 290
+fall_day 315
+stiffness 1.0
+)tree"};
+
+constexpr std::string_view black_poplar{R"tree(
+id topola_czarna
+name "Topola czarna"
+growth colonisation
+crown ellipsoid
+leaves heart
+height 18 32
+crown_base 0.3
+crown_width 0.6
+trunk_radius 0.024
+trunk_wobble 0.05
+trunk_lean 0.04
+attractors 3600
+influence 10
+kill 1.7
+tropism_up 0.16
+wander 0.3
+twigs 3
+twig_length 0.25
+leaf_size 0.11
+leaf_density 22
+leaf_budget 12000
+twig_radius 0.013
+bark 95 88 80
+leaf_summer 62 92 44
+leaf_spring 120 160 70
+leaf_autumn 200 175 60
+bud_day 105
+full_leaf_day 135
+colour_day 280
+fall_day 305
+stiffness 0.7
+)tree"};
+
+constexpr std::string_view lime{R"tree(
+id lipa_drobnolistna
+name "Lipa drobnolistna"
+growth colonisation
+crown ellipsoid
+leaves heart
+height 15 28
+crown_base 0.22
+crown_width 0.65
+trunk_radius 0.024
+trunk_wobble 0.03
+trunk_lean 0.02
+attractors 3200
+influence 9
+kill 1.6
+tropism_up 0.12
+droop 0.12
+wander 0.2
+twigs 3
+twig_length 0.22
+leaf_size 0.1
+leaf_density 26
+leaf_budget 12000
+twig_radius 0.011
+bark 78 72 66
+leaf_summer 60 92 40
+leaf_spring 125 165 70
+leaf_autumn 200 170 55
+flower 225 220 150
+flower_size 0.012
+flower_day 180
+bud_day 115
+full_leaf_day 140
+colour_day 280
+fall_day 305
+stiffness 1.1
+)tree"};
+
+constexpr std::string_view maple{R"tree(
+id klon_zwyczajny
+name "Klon zwyczajny"
+growth colonisation
+crown round
+leaves palmate
+height 14 26
+crown_base 0.25
+crown_width 0.75
+trunk_radius 0.022
+trunk_wobble 0.03
+trunk_lean 0.02
+attractors 3000
+influence 9
+kill 1.6
+tropism_up 0.12
+droop 0.05
+wander 0.22
+twigs 3
+twig_length 0.22
+leaf_size 0.13
+leaf_density 20
+leaf_budget 10000
+twig_radius 0.012
+bark 85 78 70
+leaf_summer 62 96 42
+leaf_spring 140 175 75
+leaf_autumn 220 120 40
+bud_day 105
+full_leaf_day 135
+colour_day 275
+fall_day 300
+stiffness 1.1
+)tree"};
+
+constexpr std::string_view robinia{R"tree(
+id robinia_akacjowa
+name "Robinia akacjowa"
+growth colonisation
+crown ellipsoid
+leaves pinnate
+height 10 22
+stems 1 1
+stem_spread 0.15
+crown_base 0.35
+crown_width 0.6
+trunk_radius 0.02
+trunk_wobble 0.05
+trunk_lean 0.03
+attractors 2600
+influence 10
+kill 1.7
+tropism_up 0.1
+wander 0.4
+twigs 2
+twig_length 0.25
+leaf_size 0.15
+leaf_density 14
+leaf_budget 8000
+twig_radius 0.012
+bark 92 80 66
+leaf_summer 80 110 50
+leaf_spring 130 165 75
+leaf_autumn 185 175 70
+flower 245 243 230
+flower_size 0.02
+flower_day 150
+bud_day 125
+full_leaf_day 150
+colour_day 285
+fall_day 305
+stiffness 0.9
+)tree"};
+
+constexpr std::string_view beech{R"tree(
+id buk_zwyczajny
+name "Buk zwyczajny"
+growth colonisation
+crown ellipsoid
+leaves oval
+height 20 35
+crown_base 0.28
+crown_width 0.6
+trunk_radius 0.02
+trunk_wobble 0.02
+trunk_lean 0.02
+attractors 3200
+influence 9
+kill 1.6
+tropism_up 0.15
+droop 0.1
+wander 0.15
+twigs 3
+twig_length 0.2
+leaf_size 0.08
+leaf_density 30
+leaf_budget 13000
+twig_radius 0.011
+bark 150 148 140
+leaf_summer 60 98 42
+leaf_spring 140 180 70
+leaf_autumn 175 110 45
+keeps_dry_leaves 1
+bud_day 120
+full_leaf_day 140
+colour_day 285
+fall_day 310
+stiffness 1.3
+)tree"};
+
+constexpr std::string_view hornbeam{R"tree(
+id grab_pospolity
+name "Grab pospolity"
+growth colonisation
+crown round
+leaves oval
+height 12 22
+stems 1 2
+stem_spread 0.12
+crown_base 0.2
+crown_width 0.7
+trunk_radius 0.018
+trunk_wobble 0.05
+trunk_lean 0.03
+attractors 2800
+influence 9
+kill 1.6
+tropism_up 0.1
+droop 0.08
+wander 0.25
+twigs 3
+twig_length 0.2
+leaf_size 0.075
+leaf_density 30
+leaf_budget 12000
+twig_radius 0.01
+bark 120 120 112
+leaf_summer 58 92 40
+leaf_spring 130 170 70
+leaf_autumn 200 165 60
+keeps_dry_leaves 1
+bud_day 115
+full_leaf_day 135
+colour_day 285
+fall_day 310
+stiffness 1.2
+)tree"};
+
+constexpr std::string_view blackthorn{R"tree(
+id tarnina
+name "Tarnina (śliwa tarnina)"
+growth colonisation
+crown round
+leaves oval
+height 1.5 4
+stems 4 9
+stem_spread 0.6
+crown_base 0.05
+crown_width 1.3
+trunk_radius 0.012
+trunk_wobble 0.09
+trunk_lean 0.08
+attractors 1100
+influence 8
+kill 1.4
+tropism_up 0.06
+droop 0.05
+wander 0.45
+twigs 4
+twig_length 0.12
+leaf_size 0.04
+leaf_density 34
+leaf_budget 9000
+twig_radius 0.009
+bark 55 45 45
+leaf_summer 55 80 38
+leaf_spring 110 150 65
+leaf_autumn 150 110 50
+flower 250 250 245
+flower_size 0.014
+flower_day 105
+fruit 50 55 95
+fruit_size 0.012
+fruit_day 255
+bud_day 110
+full_leaf_day 130
+colour_day 280
+fall_day 305
+stiffness 0.9
+)tree"};
+
 using builtin = std::pair<std::string_view, std::string_view>;
-constexpr std::array builtins{builtin{"sosna_zwyczajna", pine},      builtin{"swierk_pospolity", spruce}, builtin{"dab_szypulkowy", oak},
-                              builtin{"brzoza_brodawkowata", birch}, builtin{"mirabelka", mirabelle},     builtin{"wierzba_placzaca", weeping_willow}};
+constexpr std::array builtins{builtin{"sosna_zwyczajna", pine},      builtin{"swierk_pospolity", spruce},    builtin{"dab_szypulkowy", oak},
+                              builtin{"brzoza_brodawkowata", birch}, builtin{"mirabelka", mirabelle},        builtin{"wierzba_placzaca", weeping_willow},
+                              builtin{"olsza_czarna", alder},        builtin{"topola_czarna", black_poplar}, builtin{"lipa_drobnolistna", lime},
+                              builtin{"klon_zwyczajny", maple},      builtin{"robinia_akacjowa", robinia},   builtin{"buk_zwyczajny", beech},
+                              builtin{"grab_pospolity", hornbeam},   builtin{"tarnina", blackthorn}};
 
 } // namespace
 
