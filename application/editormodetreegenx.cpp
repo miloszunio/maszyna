@@ -252,7 +252,7 @@ trees::context editor_mode::treegenx_context(glm::dvec2 const &At, float const H
 	place.track = Track;
 	place.road = Road;
 	auto const &mixes{m_treegenx_mixes};
-	place.water = static_cast<float>(water_distance(m_streamer.water(), At, mixes.near.water));
+	place.water = static_cast<float>(water_distance(m_streamer.water(), At, mixes.reach.water));
 	auto const &manifest{m_streamer.manifest()};
 	if (m_treegenx.forest_data && manifest.georeferenced)
 	{
@@ -303,8 +303,8 @@ std::vector<editor_mode::treegenx_candidate> editor_mode::treegenx_candidates()
 	std::ranges::sort(data, [](zielsko::tree const &A, zielsko::tree const &B) { return A.height > B.height; });
 	std::size_t low{0};
 	std::size_t outside{0};
-	std::size_t far{0};
-	std::size_t near{0};
+	std::size_t too_far{0};
+	std::size_t too_near{0};
 	std::size_t by_road{0};
 	std::size_t wet{0};
 	std::size_t crowded{0};
@@ -329,15 +329,15 @@ std::vector<editor_mode::treegenx_candidate> editor_mode::treegenx_candidates()
 		auto const track{rails.distance(at.x, at.y, farthest)};
 		if (track > farthest)
 		{
-			++far;
+			++too_far;
 			continue;
 		}
 		if (track < settings.nearest)
 		{
-			++near;
+			++too_near;
 			continue;
 		}
-		auto const road{roads.empty() ? 1e9 : roads.distance(at.x, at.y, std::max(30.0, static_cast<double>(m_treegenx_mixes.near.road)))};
+		auto const road{roads.empty() ? 1e9 : roads.distance(at.x, at.y, std::max(30.0, static_cast<double>(m_treegenx_mixes.reach.road)))};
 		if (road < settings.road)
 		{
 			++by_road;
@@ -372,7 +372,7 @@ std::vector<editor_mode::treegenx_candidate> editor_mode::treegenx_candidates()
 	}
 	m_treegenx_sieve = format(STR_C("Of %zu trees of the data: %zu too low, %zu outside the area, %zu too far from the tracks, %zu too near them, %zu by a road, "
 	                                "%zu in water, %zu too close to another, %zu over the limit; %zu left"),
-	                          data.size(), low, outside, far, near, by_road, wet, crowded, over, result.size());
+	                          data.size(), low, outside, too_far, too_near, by_road, wet, crowded, over, result.size());
 	if (rails.empty())
 		m_treegenx_sieve += STR_C(". No tracks found in the scenery: the distance to the tracks takes every tree out");
 	WriteLog("TreeGenX: " + m_treegenx_sieve);
@@ -830,11 +830,11 @@ void editor_mode::render_treegenx_species()
 	ImGui::SetNextItemWidth(120.0f);
 	ImGui::SliderFloat(STR_C("Dominant species of the stand##treegenx"), &mixes.dominant, 0.0f, 1.0f, "%.2f");
 	ImGui::SetNextItemWidth(120.0f);
-	ImGui::DragFloat(STR_C("By the water, up to (m)##treegenx"), &mixes.near.water, 0.5f, 0.0f, 200.0f, "%.0f");
+	ImGui::DragFloat(STR_C("By the water, up to (m)##treegenx"), &mixes.reach.water, 0.5f, 0.0f, 200.0f, "%.0f");
 	ImGui::SetNextItemWidth(120.0f);
-	ImGui::DragFloat(STR_C("By the tracks, up to (m)##treegenx"), &mixes.near.track, 0.5f, 0.0f, 200.0f, "%.0f");
+	ImGui::DragFloat(STR_C("By the tracks, up to (m)##treegenx"), &mixes.reach.track, 0.5f, 0.0f, 200.0f, "%.0f");
 	ImGui::SetNextItemWidth(120.0f);
-	ImGui::DragFloat(STR_C("By a road, up to (m)##treegenx"), &mixes.near.road, 0.5f, 0.0f, 200.0f, "%.0f");
+	ImGui::DragFloat(STR_C("By a road, up to (m)##treegenx"), &mixes.reach.road, 0.5f, 0.0f, 200.0f, "%.0f");
 	auto &shown{m_treegenx.mix_shown};
 	shown = std::clamp(shown, 0, static_cast<int>(trees::settings_count) - 1);
 	ImGui::SetNextItemWidth(-FLT_MIN);

@@ -104,7 +104,7 @@ struct mix_entry
 struct mixes
 {
 	std::array<std::vector<mix_entry>, settings_count> entries;
-	nearness near;
+	nearness reach;
 	float dominant{0.65f}; // how often the dominant species of the stand is chosen, where it's known
 
 	std::vector<mix_entry> &of(setting Setting)

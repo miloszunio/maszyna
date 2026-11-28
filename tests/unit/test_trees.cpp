@@ -206,11 +206,11 @@ TEST_CASE("trees: the geometry is sound, within its budget, and the leaves come 
 		auto const species{species_named(id)};
 		auto const tree{tree_of(species, 21, 1.f)};
 		auto const skeleton{trees::grow(species, tree)};
-		auto const near{trees::build_mesh(skeleton, species, tree, 0)};
-		auto const far{trees::build_mesh(skeleton, species, tree, 1)};
-		CHECK(near.triangles() < 260000);
-		CHECK(far.triangles() < near.triangles());
-		for (auto const &part : near.parts)
+		auto const full{trees::build_mesh(skeleton, species, tree, 0)};
+		auto const lighter{trees::build_mesh(skeleton, species, tree, 1)};
+		CHECK(full.triangles() < 260000);
+		CHECK(lighter.triangles() < full.triangles());
+		for (auto const &part : full.parts)
 		{
 			REQUIRE(part.indices.size() % 3 == 0);
 			for (auto const index : part.indices)
@@ -222,7 +222,7 @@ TEST_CASE("trees: the geometry is sound, within its budget, and the leaves come 
 				REQUIRE(point.bone < skeleton.bones.size());
 			}
 		}
-		auto const *leaves{near.find(trees::part::leaves)};
+		auto const *leaves{full.find(trees::part::leaves)};
 		REQUIRE(leaves != nullptr);
 		auto const sorted{std::ranges::is_sorted(leaves->indices, {}, [leaves](std::uint32_t const Index) { return leaves->vertices[Index].rank; })};
 		CHECK(sorted);
@@ -391,26 +391,26 @@ TEST_CASE("treegenx: the answers of the forest services are read by their words"
 	trees::context wet;
 	wet.forest.kind = trees::cover::forest;
 	wet.forest.habitat = "Ol";
-	trees::nearness const near;
-	CHECK(trees::setting_of(wet, near) == trees::setting::forest_wet);
+	trees::nearness const nearby;
+	CHECK(trees::setting_of(wet, nearby) == trees::setting::forest_wet);
 	trees::context field;
 	field.track = 12.f;
-	CHECK(trees::setting_of(field, near) == trees::setting::trackside);
+	CHECK(trees::setting_of(field, nearby) == trees::setting::trackside);
 	field.water = 5.f;
-	CHECK(trees::setting_of(field, near) == trees::setting::waterside);
+	CHECK(trees::setting_of(field, nearby) == trees::setting::waterside);
 }
 
 TEST_CASE("treegenx: the mixes are kept as text and read back, and a species goes only to the heights it's for")
 {
 	auto mixes{trees::mixes::defaults()};
 	mixes.dominant = 0.5f;
-	mixes.near.track = 40.f;
+	mixes.reach.track = 40.f;
 	mixes.of(trees::setting::open) = {{"tarnina", 1.f, 0.f, 4.f}, {"dab_szypulkowy", 1.f, 4.f, 100.f}};
 	std::string error;
 	auto const read{trees::mixes::read(mixes.write(), error)};
 	REQUIRE_MESSAGE(read.has_value(), error);
 	CHECK(read->dominant == doctest::Approx(0.5f));
-	CHECK(read->near.track == doctest::Approx(40.f));
+	CHECK(read->reach.track == doctest::Approx(40.f));
 	REQUIRE(read->of(trees::setting::open).size() == 2);
 	CHECK(read->of(trees::setting::open).front().tallest == doctest::Approx(4.f));
 	trees::context place;
