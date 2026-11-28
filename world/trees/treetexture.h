@@ -1,0 +1,58 @@
+/*
+This Source Code Form is subject to the
+terms of the Mozilla Public License, v.
+2.0. If a copy of the MPL was not
+distributed with this file, You can
+obtain one at
+http://mozilla.org/MPL/2.0/.
+*/
+
+#pragma once
+
+// the textures of the trees of the generator, made as the models are and written beside them: the bark of the trunk and of the
+// branches, tiling both ways (the mesh wraps it round a branch and repeats it every bark_tile metres up it), and a leaf, the whole
+// texture over one leaf (its midrib up the middle, as leaf_blade() lays its coordinates). the colours of the profile are painted in,
+// so no game data is needed. engine-free, so it can be tested on its own
+
+#include "world/trees/treespecies.h"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <glm/glm.hpp>
+
+namespace trees
+{
+
+struct image
+{
+	int width{0};
+	int height{0};
+	std::vector<std::uint8_t> rgb; // rows from the top, three bytes a texel
+};
+
+// what a bark looks like
+enum class bark_look
+{
+	furrowed, // ridges and furrows up the trunk: oak, lime, poplar, robinia, alder, willow
+	plated, // scales and plates: pine, spruce
+	smooth, // smooth and mottled: beech, hornbeam, the young maple, the plums
+	birch, // white with dark dashes across it
+};
+
+bark_look look_of_bark(species const &Species);
+
+// the bark in Colour, Size texels square; the twigs (Twig) finer
+image bark_image(species const &Species, glm::ivec3 const &Colour, bool Twig, int Size = 256);
+// a leaf or a needle in Colour, Size texels square
+image leaf_image(species const &Species, glm::ivec3 const &Colour, int Size = 128);
+
+// the name of a texture of a species beside its models, without the extension: <id>_bark, <id>_twig, <id>_leaves0 ...
+std::string texture_name(species const &Species, std::string_view Part);
+
+// writes an uncompressed 24 bit TGA, aside first and renamed, so a texture half written is never read
+bool write_tga(image const &Image, std::string const &Path, std::string &Error);
+
+} // namespace trees

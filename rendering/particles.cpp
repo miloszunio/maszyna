@@ -175,7 +175,7 @@ namespace {
 float snow_wake_strength( TDynamicObject const &Vehicle ) {
 
     auto const &snow { simulation::Environment.weather().snow() };
-    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.snow_ahead(), snow.fresh(), snow.wetness() } );
+    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.snow_lifted(), snow.fresh(), snow.wetness() } );
 }
 
 // the velocity a snow wake source gives its particles born now: a share of the way its vehicle went in the update (the air it
@@ -561,17 +561,17 @@ particle_manager::insert( std::string const &Sourcetemplate, TAnimModel const *N
 }
 
 void
-particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location ) {
+particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location, float const Share ) {
 
     if( false == m_snowwaketemplate.has_value() ) {
         // a fine aerosol of powder drawn out from under the vehicle at the heads of the rails, thin like the mist of a fog machine:
         // small particles let out slowly and mostly sideways, swelling into a soft cloud which hangs and settles slowly
         cParser parser {
-            "spawn_rate: 420 "
+            "spawn_rate: 260 "
             "initializer: { min_inclination: 55 max_inclination: 90 min_velocity: 0.3 max_velocity: 1.1 "
-            "min_size: 0.12 max_size: 0.3 min_opacity: 0.05 max_opacity: 0.12 color: [ 255, 255, 255 ] } "
+            "min_size: 0.12 max_size: 0.3 min_opacity: 0.03 max_opacity: 0.08 color: [ 255, 255, 255 ] } "
             "size_change: { step: 0.7 min: 0.05 max: 5.0 } "
-            "opacity_change: { step: -0.025 min: 0.0 max: 1.0 } "
+            "opacity_change: { step: -0.01 min: 0.0 max: 1.0 } "
             "terminal_velocity: -0.08 "
             "drag: 1.6 "
             "spread: 0.5 "
@@ -586,7 +586,8 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     auto &source { m_sources.back() };
     source.initialize();
     // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
-    source.m_max_particles = static_cast<std::size_t>( 5000.f * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_max_particles = static_cast<std::size_t>( 8000.f * Share * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_spawnrate *= Share;
     source.m_offset = Location;
     source.bind( Vehicle );
 }

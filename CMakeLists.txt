@@ -1254,6 +1254,7 @@ add_library(eu07_trees STATIC
 	"world/trees/treeskeleton.cpp"
 	"world/trees/treemesh.cpp"
 	"world/trees/treeexport.cpp"
+	"world/trees/treetexture.cpp"
 	"world/trees/treepool.cpp"
 	"world/trees/treehabitat.cpp")
 target_include_directories(eu07_trees PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" ${GLM_INCLUDE_DIR})

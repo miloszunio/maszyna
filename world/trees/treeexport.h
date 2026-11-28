@@ -45,7 +45,14 @@ struct export_settings
 {
 	season time{season::summer};
 	std::vector<float> distances{150.f, 600.f}; // metres, how far each level of detail is drawn
+	// the bark, the twigs and the leaves drawn with the textures of the species beside the model (texture_name(), treetexture.h)
+	// rather than in plain colours; write_textures() makes them
+	bool textured{false};
 };
+
+// the textures a model written with textured settings draws with, as TGA files in Folder (ending with a slash), each made where it
+// isn't there yet; on a fault Error says which and why
+bool write_textures(species const &Species, season Season, std::string const &Folder, std::string &Error);
 
 // the levels of detail of one tree in the text model format
 void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species const &Species, export_settings const &Settings);

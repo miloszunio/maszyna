@@ -30,4 +30,15 @@ float share();
 // the time of the year the trees are made for: spring, summer, autumn or winter (eu07.ini: treegenx.season, auto by the date)
 std::string_view season_name();
 
+// the name of the variant of the pool a model is of (treegenx/dab_szypulkowy_h14_o_v2), the model made for a time of the year
+// (models/treegenx/winter_40/dab_szypulkowy_h14_o_v2) as well; empty for a model which isn't one of the pool. what a scenery
+// names, so the trees follow the time of the year it's loaded at
+std::string variant_of(std::string_view Name);
+
+// the day of the year the simulation is set to (world_environment::compute_season()): where it turns the time of the year the trees
+// are made for, the trees of the scenery get the models of the new one
+void follow_day(int Yearday);
+// turns a few more trees of the scenery to the time of the year follow_day() set, every frame
+void follow();
+
 } // namespace treegenx

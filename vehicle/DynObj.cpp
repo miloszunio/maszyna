@@ -44,6 +44,7 @@ http://mozilla.org/MPL/2.0/.
 #include "model/MdlMngr.h"
 #include "model/Model3d.h"
 #include "vehicle/doorwings.h"
+#include "vehicle/snowwake.h"
 #include "rendering/renderer.h"
 #include "application/uitranscripts.h"
 #include "input/messaging.h"
@@ -1642,6 +1643,7 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     Track.snow = 0.0;
     Track.snow_density = 0.0;
     m_snowahead = 0.0;
+    m_snowlifted = 0.0;
     if( false == Global.physics_snow ) { return; }
     auto const moving { std::abs( MoverParameters->V ) > 0.05 };
     for( std::size_t index = 0; index < m_axleways.size(); ++index ) {
@@ -1669,12 +1671,18 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     if( Track.snow > 0.0 ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
     }
-    // the first time it goes through snow which can fly up: the sources of the cloud under both its ends, at the heads of the rails
-    if( moving && ( false == m_snowwake ) && ( m_snowahead > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
+    // what it throws up: the vehicles behind the first one go over the track it cleared, and still lift the snow beside it
+    m_snowlifted = snow_wake::lifted( m_snowahead, simulation::Environment.weather().snow().depth() );
+    // the first time it goes through snow which can fly up: a source of the cloud under each of its wheel sets, at the heads of the
+    // rails, which together throw up as much as the two at its ends did
+    if( moving && ( false == m_snowwake ) && ( m_snowlifted > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
         m_snowwake = true;
-        auto const end { std::max( 0.5 * MoverParameters->Dim.L - 1.5, 0.0 ) };
-        simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, end } );
-        simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, -end } );
+        auto const axles { snow_wake::axle_offsets( {
+            MoverParameters->NAxles, MoverParameters->BDist, MoverParameters->ADist, MoverParameters->Dim.L } ) };
+        auto const share { 2.f / static_cast<float>( axles.size() ) };
+        for( auto const offset : axles ) {
+            simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, offset }, share );
+        }
     }
 }
 

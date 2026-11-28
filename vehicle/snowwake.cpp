@@ -21,7 +21,52 @@ float smoothstep(float const Edge0, float const Edge1, float const Value)
 	return t * t * (3.f - 2.f * t);
 }
 
+// Count wheel sets spread evenly over Span around Centre, m
+void spread_axles(std::vector<double> &Offsets, int const Count, double const Span, double const Centre)
+{
+	if (Count == 1)
+	{
+		Offsets.emplace_back(Centre);
+		return;
+	}
+	for (int axle = 0; axle < Count; ++axle)
+	{
+		Offsets.emplace_back(Centre + Span * (static_cast<double>(axle) / static_cast<double>(Count - 1) - 0.5));
+	}
+}
+
 } // namespace
+
+std::vector<double> snow_wake::axle_offsets(running_gear const &Gear)
+{
+	std::vector<double> offsets;
+	auto const half{std::max(0.5 * Gear.length - 0.5, 0.0)};
+	auto const axles{std::min(Gear.axles, MAX_AXLES)};
+	auto const longest{std::max(Gear.bogies, Gear.axle_spacing)};
+	if ((axles <= 0) || (longest <= 0.0))
+	{
+		auto const end{std::max(0.5 * Gear.length - 1.5, 0.0)};
+		offsets.emplace_back(end);
+		offsets.emplace_back(-end);
+		return offsets;
+	}
+	if ((axles >= 4) && (Gear.bogies > Gear.axle_spacing))
+	{
+		auto const front{axles - axles / 2};
+		spread_axles(offsets, front, Gear.axle_spacing, 0.5 * Gear.bogies);
+		spread_axles(offsets, axles - front, Gear.axle_spacing, -0.5 * Gear.bogies);
+	}
+	else
+	{
+		spread_axles(offsets, axles, longest, 0.0);
+	}
+	// no wheel set out past the buffers, however the .fiz has it
+	for (auto &offset : offsets)
+	{
+		offset = std::clamp(offset, -half, half);
+	}
+	return offsets;
+}
 
 float snow_wake::strength(conditions const &Conditions)
 {
@@ -35,9 +80,15 @@ float snow_wake::strength(conditions const &Conditions)
 	return depth * powder * smoothstep(4.f, 14.f, speed);
 }
 
+double snow_wake::lifted(double const Ahead, double const Beside)
+{
+	constexpr double beside_share{0.5};
+	return std::max(std::max(Ahead, 0.0), beside_share * std::max(Beside, 0.0));
+}
+
 float snow_wake::carried_share(double const Speed)
 {
-	return 0.7f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
+	return 0.45f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
 }
 
 float snow_wake::rate_scale(double const Speed)

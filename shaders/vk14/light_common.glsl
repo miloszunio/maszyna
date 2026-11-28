@@ -1110,7 +1110,12 @@ vec3 shade_surface(vec3 fragcolor, vec3 fragnormal, vec3 texturecolor, float ref
         if (cabprobe && (cab_probe_params.y > 0.0))
             envcolor = cab_probe_reflection(envcolor, fragnormal, env_roughness, cabambient);
         float sceneweight = cubemap_share * dot(cubemap_spec, vec3(1.0 / 3.0));
-        if (((ssr_params.x > 0.0) || (ssr_params2.z > 0.0)) && (sceneweight > REFLECTION_SCENE_WEIGHT))
+        // not in the occupied cab: it is drawn after the depth the rays are traced through, so a ray from its glass or a shiny part
+        // of its desk passes through the cab to the scenery outside, and takes the colour of the last frame there, the inside of
+        // the cab, the view out or the glass itself, jumping from one to another as the camera moves (the glass blinks seen from
+        // the side). its probe holds what it reflects
+        bool outofcab = (cab_interior < 0.5) || (cab_interior > 1.5);
+        if (outofcab && ((ssr_params.x > 0.0) || (ssr_params2.z > 0.0)) && (sceneweight > REFLECTION_SCENE_WEIGHT))
             scenecolor = reflection_scene(fragnormal, env_roughness, sceneweight);
     }
 
