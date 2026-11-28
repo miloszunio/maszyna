@@ -374,6 +374,9 @@ class TTrain {
     static void OnCommand_oilfuelpumptoggle( TTrain *Train, command_data const &Command );
     static void OnCommand_oilpumpenable( TTrain *Train, command_data const &Command );
     static void OnCommand_oilpumpdisable( TTrain *Train, command_data const &Command );
+    static void OnCommand_windowheatingtoggle( TTrain *Train, command_data const &Command );
+    static void OnCommand_windowheatingenable( TTrain *Train, command_data const &Command );
+    static void OnCommand_windowheatingdisable( TTrain *Train, command_data const &Command );
     static void OnCommand_waterheaterbreakertoggle( TTrain *Train, command_data const &Command );
     static void OnCommand_waterheaterbreakerclose( TTrain *Train, command_data const &Command );
     static void OnCommand_waterheaterbreakeropen( TTrain *Train, command_data const &Command );
@@ -751,6 +754,7 @@ public: // reszta może by?publiczna
     TGauge ggFuelPumpButton; // fuel pump switch
     TGauge ggOilPumpButton; // oil pump switch
     TGauge ggOilFuelPumpButton; // joint oil and fuel pump switch
+    TGauge ggWindowHeatingButton; // switch of the heating of the windscreens
     TGauge ggMotorBlowersFrontButton; // front traction motor fan switch
     TGauge ggMotorBlowersRearButton; // rear traction motor fan switch
     TGauge ggMotorBlowersAllOffButton; // motor fans shutdown switch

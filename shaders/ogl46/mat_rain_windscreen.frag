@@ -7,7 +7,7 @@
 // the place of the blade over its sweep, 0 at rest .. 1 at the far end, at which it goes over the place). raindropsatlas and
 // raindrop_grid_size aren't used any more, they stay so the materials which name them still load. rain_scale (1 when not given)
 // scales the drops and the flakes. water_slot is given by the renderer (1 + the glass of the simulation, 0 none), not by the
-// material. the block of the scene: rain_params (x: how heavy the rain or snow is, z: 1 for snow, w: temperature of the air),
+// material. the block of the scene: rain_params (x: how heavy the rain or snow is, z: 1 for snow, 2 for snow on glasses not heated, w: temperature of the air),
 // wiper_pos, wiper_timer_out, wiper_timer_return (the blades of the vehicle of the camera) and rain_wind (the air against it).
 //
 // the glasses of the cab of the train are simulated (gfx::windscreen_water, water_*.comp, water.glsl): the raindrops land as often
@@ -44,6 +44,7 @@ layout(location = 1) out vec4 out_motion;
 #pragma param(glossiness, 1, 3, 1, glossiness)
 #pragma param(raindrop_grid_size, 2, 0, 1, one)
 #pragma param(rain_scale, 2, 1, 1, one)
+#pragma param(water_slot, 2, 2, 1, zero)
 
 #include "light_common.glsl"
 #include "apply_fog.glsl"
@@ -324,10 +325,33 @@ rw_wipe_s rw_wipe(vec4 mask)
 	return wipe;
 }
 
+// the glass of the simulation the fragment is of, -1 when it isn't simulated: the mask of the wipers is then read from the
+// simulation, which has it from the material (baked) or worked out from the glass (gfx.windscreen.auto, a glass found by its shape)
+int rw_mask_slot = -1;
+
+// the mask of the wipers at a place of the glass
+vec4 rw_mask(vec2 coords)
+{
+	if (rw_mask_slot < 0)
+		return textureLod(wipermask, clamp(coords, vec2(0.0), vec2(1.0)), 0.0);
+	uint base = uint(rw_mask_slot) * uint(WATER_MAP * WATER_MAP);
+	vec2 p = clamp(coords, vec2(0.0), vec2(1.0)) * float(WATER_MAP) - 0.5;
+	ivec2 i = ivec2(floor(p));
+	vec2 f = p - vec2(i);
+	vec4 result = vec4(0.0);
+	for (int k = 0; k < 4; ++k)
+	{
+		ivec2 texel = clamp(i + ivec2(k & 1, k >> 1), ivec2(0), ivec2(WATER_MAP - 1));
+		float w = (((k & 1) != 0) ? f.x : 1.0 - f.x) * (((k >> 1) != 0) ? f.y : 1.0 - f.y);
+		result += water_blades[base + uint(texel.y * WATER_MAP + texel.x)] * w;
+	}
+	return result;
+}
+
 // a place of the glass a blade reaches
 bool rw_reached(vec2 coords)
 {
-	return any(greaterThanEqual(textureLod(wipermask, clamp(coords, vec2(0.0), vec2(1.0)), 0.0), vec4(0.001)));
+	return any(greaterThanEqual(rw_mask(coords), vec4(0.001)));
 }
 
 // the edge of the sweep of the blades, where they push the water out to: 0 where a blade reaches, else the share of the places
@@ -507,8 +531,8 @@ void rw_simulated(uint slot, vec2 uv, mat2x3 puv, vec3 down, vec3 side, inout fl
 		// over the count aren't drawn: a pile with holes and steps at the edges of the cells. where the cells are that full the
 		// snow is filled in, smoothly between them
 		float crowded = rw_crowded(base, uv);
-		float packed = rw_noise2(uv * 900.0, 17u).x;
-		snowcover = max(snowcover, smoothstep(0.6, 0.95, crowded) * mix(0.8, 1.0, packed));
+		float compacted = rw_noise2(uv * 900.0, 17u).x;
+		snowcover = max(snowcover, smoothstep(0.6, 0.95, crowded) * mix(0.8, 1.0, compacted));
 	}
 	for (uint k = 0u; k < count; ++k)
 	{
@@ -655,7 +679,6 @@ vec4 rw_over(vec4 over, vec4 under)
 void main()
 {
 	vec4 tex_color = texture(diffuse, f_coord);
-	vec4 mask = texture(wipermask, f_coord);
 
 	// the coordinates of the glass: metres along the axes of the model, so the water stays where it lies on the glass whatever the
 	// vehicle and the camera do. the axis of the model nearest to the vertical is up, the glass is projected along the
@@ -727,6 +750,11 @@ void main()
 	float uvdet = determinant(uvsteps);
 	bool simulated = (slot >= 0) && (slot < WATER_SLOTS) && (abs(uvdet) > 1e-24);
 	simulated = simulated && (water_header[clamp(slot, 0, WATER_SLOTS - 1)].x > 0.5);
+	rw_mask_slot = simulated ? slot : -1;
+	// the texture sampled in uniform control flow, for its derivatives
+	vec4 mask = texture(wipermask, f_coord);
+	if (simulated)
+		mask = rw_mask(f_coord);
 	mat2x3 puv = (abs(uvdet) > 1e-24) ? mat2x3(dpdx, dpdy) * inverse(uvsteps) : mat2x3(0.0);
 	vec3 trailfield = simulated ? rw_trail(uint(slot), f_coord, water_header[clamp(slot, 0, WATER_SLOTS - 1)].y) : vec3(0.0);
 	float trail = trailfield.x;
@@ -788,8 +816,8 @@ void main()
 			if (mask[blade] >= 0.001)
 			{
 				// the mask grows along the arcs; a step of a centimetre, so the steps of its values don't matter
-				float mu = textureLod(wipermask, f_coord + maskstep * vec2(0.01, 0.0), 0.0)[blade];
-				float mv = textureLod(wipermask, f_coord + maskstep * vec2(0.0, 0.01), 0.0)[blade];
+				float mu = rw_mask(f_coord + maskstep * vec2(0.01, 0.0))[blade];
+				float mv = rw_mask(f_coord + maskstep * vec2(0.0, 0.01))[blade];
 				vec2 arc = vec2(mu, mv) - mask[blade];
 				vec2 onscreen = inverse(steps) * vec2(-arc.y, arc.x);
 				if ((length(arc) > 1e-4) && (length(onscreen) > 1e-9))
@@ -1003,7 +1031,8 @@ void main()
 		}
 		else
 		{
-			// the flakes stick where they land and melt into drops: the glass is warmed by the cab, faster in the air above zero
+			// the flakes stick where they land and melt into drops: fast on a heated glass, slowly on one that isn't (rain_params.z
+			// 2), faster in the air above zero
 			float warm = rain_params.w;
 			float cell = 0.016 * rw_scale;
 			vec2 laid = rw_turn(glass, 0.83) + vec2(0.07, 0.61);
@@ -1027,7 +1056,7 @@ void main()
 					vec4 p = rw_random(c, 12u, uint(cycle));
 					vec2 offset = rw_turn(laid - (vec2(c) + p.xy) * cell, -0.83);
 					float diameter = mix(RW_SNOW_DIAMETER.x, RW_SNOW_DIAMETER.y, b.z) * rw_scale;
-					float melt = ((warm > 0.5) ? mix(3.0, 10.0, b.w) / (1.0 + 0.25 * warm) : mix(15.0, 45.0, b.w));
+					float melt = water_melt_time(warm, b.w, rain_params.z < 1.5);
 					if (age < melt)
 					{
 						float m = age / melt;
@@ -1054,8 +1083,8 @@ void main()
 			}
 			// the snow the blades push in front of them and leave at the ends of their sweep
 			float pile = max(wipe.ahead * min(gathered * 2.0, 1.0) * (0.4 + 0.6 * min(wipe.swept * 2.5, 1.0)), rw_rim(f_coord, 0.006 * rw_scale, maskstep) * working * heavy);
-			float packed = rw_noise2(glass / (0.0015 * rw_scale), 15u).x;
-			snowcover = max(snowcover, smoothstep(0.15, 0.5, pile * 1.2 + 0.4 * (ripple.x - 0.5)) * mix(0.7, 1.0, packed));
+			float compacted = rw_noise2(glass / (0.0015 * rw_scale), 15u).x;
+			snowcover = max(snowcover, smoothstep(0.15, 0.5, pile * 1.2 + 0.4 * (ripple.x - 0.5)) * mix(0.7, 1.0, compacted));
 		}
 		// untreated glass, weathered and a little dirty: flat drops (a rain repellent coating would give beads above 90 degrees)
 		rw_settle(radians(mix(30.0, 48.0, rw_noise2(glass / (0.005 * rw_scale), 16u).x)));
@@ -1208,6 +1237,17 @@ void main()
 			vec3 flake = mix(vec3(0.92), vec3(0.62, 0.66, 0.7), wet);
 			// and by the lamps, the headlights and the flashlight, from both sides of the glass, as the water is
 			vec3 color = flake * (outside * (0.35 * (1.0 - 0.5 * wet)) + ambient * (AMBIENT_SCALE * 0.7) + lamps * 0.8);
+			// and by the light coming through the glass: a flake scatters it on, mostly forward, so against a lit snowstorm it glows
+			// grey-white instead of standing dark against it. the light of the whole picture of the frame before (its smallest
+			// level), the same over the whole glass wherever the camera looks
+			vec3 through = vec3(0.0);
+			if (image)
+				through = textureLod(ssr_history, vec2(0.5), 12.0).rgb;
+			else
+				through = fog_color;
+			if (any(isnan(through)) || any(isinf(through)))
+				through = vec3(0.0);
+			color += flake * max(through, vec3(0.0)) * (0.8 * (1.0 - 0.4 * wet));
 			layer = rw_over(vec4(color, snowcover * mix(0.97, 0.6, wet)), layer);
 		}
 	}

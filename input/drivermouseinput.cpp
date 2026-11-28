@@ -637,6 +637,9 @@ drivermouse_input::default_bindings() {
         { "oilfuelpump_sw:", {
             oilfuelpumptoggle,
             none } },
+        { "windowheating_sw:", {
+            windowheatingtoggle,
+            none } },
         { "motorblowersfront_sw:", {
             motorblowerstogglefront,
             none } },

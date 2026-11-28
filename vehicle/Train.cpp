@@ -362,6 +362,9 @@ TTrain::commandhandler_map const TTrain::m_commandhandlers = {
     {user_command::oilfuelpumptoggle, &TTrain::OnCommand_oilfuelpumptoggle},
     {user_command::oilpumpenable, &TTrain::OnCommand_oilpumpenable},
     {user_command::oilpumpdisable, &TTrain::OnCommand_oilpumpdisable},
+    {user_command::windowheatingtoggle, &TTrain::OnCommand_windowheatingtoggle},
+    {user_command::windowheatingenable, &TTrain::OnCommand_windowheatingenable},
+    {user_command::windowheatingdisable, &TTrain::OnCommand_windowheatingdisable},
     {user_command::waterheaterbreakertoggle, &TTrain::OnCommand_waterheaterbreakertoggle},
     {user_command::waterheaterbreakerclose, &TTrain::OnCommand_waterheaterbreakerclose},
     {user_command::waterheaterbreakeropen, &TTrain::OnCommand_waterheaterbreakeropen},
@@ -2654,8 +2657,10 @@ void TTrain::OnCommand_wiperswitchincrease(TTrain *Train, command_data const &Co
 	if (Command.action == GLFW_PRESS)
 	{
 		Train->mvOccupied->wiperSwitchPos++;
-		if (Train->mvOccupied->wiperSwitchPos > Train->mvOccupied->WiperListSize - 1)
-			Train->mvOccupied->wiperSwitchPos = Train->mvOccupied->WiperListSize - 1;
+		// without a list of its own the switch runs the virtual wipers of the glasses (gfx::windscreen_water): off, slow, fast
+		auto const positions{Train->mvOccupied->WiperListSize > 0 ? Train->mvOccupied->WiperListSize : 3};
+		if (Train->mvOccupied->wiperSwitchPos > positions - 1)
+			Train->mvOccupied->wiperSwitchPos = positions - 1;
 
 		// Visual feedback
 		Train->ggWiperSw.UpdateValue(static_cast<float>(Train->mvOccupied->wiperSwitchPos), Train->dsbSwitch);
@@ -4279,6 +4284,43 @@ void TTrain::OnCommand_oilfuelpumptoggle(TTrain *Train, command_data const &Comm
 	vehicle->FuelPumpSwitchOff(false == enable);
 	vehicle->OilPumpSwitch(enable);
 	vehicle->OilPumpSwitchOff(false == enable);
+}
+
+// the heating of the windscreens of the vehicle the cab is in, a two-state switch
+void TTrain::OnCommand_windowheatingtoggle(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	if (false == Train->mvOccupied->WindowHeating.is_enabled)
+	{
+		OnCommand_windowheatingenable(Train, Command);
+	}
+	else
+	{
+		OnCommand_windowheatingdisable(Train, Command);
+	}
+}
+
+void TTrain::OnCommand_windowheatingenable(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	Train->ggWindowHeatingButton.UpdateValue(1.0, Train->dsbSwitch);
+	Train->mvOccupied->WindowHeatingSwitch(true);
+}
+
+void TTrain::OnCommand_windowheatingdisable(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	Train->ggWindowHeatingButton.UpdateValue(0.0, Train->dsbSwitch);
+	Train->mvOccupied->WindowHeatingSwitch(false);
 }
 
 void TTrain::OnCommand_waterheaterbreakertoggle(TTrain *Train, command_data const &Command)
@@ -10132,6 +10174,7 @@ bool TTrain::Update(double const Deltatime)
 	ggFuelPumpButton.Update();
 	ggOilPumpButton.Update();
 	ggOilFuelPumpButton.Update();
+	ggWindowHeatingButton.Update();
 	ggMotorBlowersFrontButton.Update();
 	ggMotorBlowersRearButton.Update();
 	ggMotorBlowersAllOffButton.Update();
@@ -11839,6 +11882,7 @@ void TTrain::clear_cab_controls()
 	ggFuelPumpButton.Clear();
 	ggOilPumpButton.Clear();
 	ggOilFuelPumpButton.Clear();
+	ggWindowHeatingButton.Clear();
 	ggMotorBlowersFrontButton.Clear();
 	ggMotorBlowersRearButton.Clear();
 	ggMotorBlowersAllOffButton.Clear();
@@ -12198,6 +12242,8 @@ void TTrain::set_cab_controls(int const Cab)
 	{
 		ggOilFuelPumpButton.PutValue(mvControlled->OilFuelPumpsEnabled() ? 1.f : 0.f);
 	}
+	// heating of the windscreens
+	ggWindowHeatingButton.PutValue(mvOccupied->WindowHeating.is_enabled ? 1.f : 0.f);
 	// traction motor fans
 	if (ggMotorBlowersFrontButton.type() != TGaugeType::push)
 	{
@@ -12536,6 +12582,7 @@ bool TTrain::initialize_gauge(cParser &Parser, std::string const &Label, int con
 	                                                          {"fuelpump_sw:", ggFuelPumpButton},
 	                                                          {"oilpump_sw:", ggOilPumpButton},
 	                                                          {"oilfuelpump_sw:", ggOilFuelPumpButton},
+	                                                          {"windowheating_sw:", ggWindowHeatingButton},
 	                                                          {"oilpressb:", ggOilPressB},
 	                                                          {"motorblowersfront_sw:", ggMotorBlowersFrontButton},
 	                                                          {"motorblowersrear_sw:", ggMotorBlowersRearButton},
@@ -12654,6 +12701,11 @@ bool TTrain::initialize_gauge(cParser &Parser, std::string const &Label, int con
 	                                                          {"pantvalvesupdate_bt:", ggPantValvesUpdate},
 	                                                          {"pantvalvesoff_bt:", ggPantValvesOff},
 	                                                          {"wipers_sw:", ggWiperSw}};
+	if (Label == "windowheating_sw:")
+	{
+		// a cab with the switch: the vehicle has the heating of the windscreens, which is off until switched on
+		mvOccupied->WindowHeating.fitted = true;
+	}
 	{
 		auto const lookup{gauges.find(Label)};
 		if (lookup != gauges.end())

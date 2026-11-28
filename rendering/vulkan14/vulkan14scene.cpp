@@ -798,7 +798,8 @@ bool vulkan14_renderer::init_scene(std::string &Reason)
 			Reason = "no storage of the water on the windscreens";
 			return false;
 		}
-		scene.water.set_host({[this](material_handle const Material) { return &m_materials.material(Material); }});
+		scene.water.set_host({[this](material_handle const Material) { return &m_materials.material(Material); },
+		                      [this](std::string const &Name, std::string const &Definition) { return m_materials.create_from_text(Name, Definition); }});
 	}
 	scene.terrain->init(ctx.resources, [this](vk14::command_stream *const Commands, VkImageView const Target, VkFormat const Format, VkExtent2D const Extent, VkImageView const Source, VkSampler const Sampler) {
 		auto &scene{m_context->scene};
@@ -1834,16 +1835,16 @@ void vulkan14_renderer::walk_additive(bool const Enabled)
 	m_draw->additive = Enabled;
 }
 
-void vulkan14_renderer::walk_glare_draw(TSubModel *Submodel, gfx::geometry_handle const &Geometry)
+std::optional<bool> vulkan14_renderer::walk_glare_seen(TSubModel const *Submodel) const
 {
-	// the point of the light wasn't seen by the occlusion query of the last frame done by the gpu
+	// whether the point of the light was seen by the occlusion query of the last frame done by the gpu
 	auto const &visible{m_context->scene.glare_visible};
 	auto const lookup{visible.find(Submodel)};
-	if ((lookup != visible.end()) && (false == lookup->second))
+	if (lookup == visible.end())
 	{
-		return;
+		return std::nullopt;
 	}
-	walk_draw(Geometry);
+	return lookup->second;
 }
 
 void vulkan14_renderer::walk_light_query(TSubModel *Submodel, bool const Begin)

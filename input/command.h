@@ -452,6 +452,10 @@ enum class user_command
 	genericset27,
 	genericset28,
 	genericset29,
+	// the heating of the windscreens
+	windowheatingtoggle,
+	windowheatingenable,
+	windowheatingdisable,
 	none = -1
 };
 

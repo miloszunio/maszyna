@@ -87,7 +87,8 @@ bool opengl46_renderer::Init(GLFWwindow *Window)
 	m_window = Window;
 
 	gl::glsl_common_setup();
-	m_windscreenwater.set_host({[this](material_handle const Material) { return &m_materials.material(Material); }});
+	m_windscreenwater.set_host({[this](material_handle const Material) { return &m_materials.material(Material); },
+	                            [this](std::string const &Name, std::string const &Definition) { return m_materials.create_from_text(Name, Definition); }});
 
 	if (true == Global.ScaleSpecularValues)
 	{
@@ -1624,7 +1625,7 @@ void opengl46_renderer::Render_pass(viewport_config &vp, rendermode const Mode)
 			float percipitation_intensity = glm::saturate(Global.Overcast - 1.);
 			scene_ubs.rain_params.x = percipitation_intensity; // % amount of droplets
 			scene_ubs.rain_params.y = glm::mix(15., 1., percipitation_intensity); // Regeneration time
-			scene_ubs.rain_params.z = (Global.Weather == "snow:" ? 1.f : 0.f); // flakes on the glass in place of the drops
+			scene_ubs.rain_params.z = gfx::glass_precipitation(); // flakes on the glass in place of the drops, 2 where it isn't heated
 			scene_ubs.rain_params.w = Global.AirTemperature; // how fast the flakes melt
 			{
 				// the air the drops on the glass are blown with: the wind as the particles drift with it, less the velocity of the
@@ -5113,15 +5114,9 @@ void opengl46_renderer::walk_additive(bool const Enabled)
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-void opengl46_renderer::walk_glare_draw(TSubModel *Submodel, gfx::geometry_handle const &Geometry)
+std::optional<bool> opengl46_renderer::walk_glare_seen(TSubModel const *Submodel) const
 {
-	if (Submodel->occlusion_query) {
-		glBeginConditionalRender(*Submodel->occlusion_query, GL_QUERY_WAIT);
-		draw(Geometry);
-		glEndConditionalRender();
-	}
-	else
-		draw(Geometry);
+	return Submodel->glare_seen;
 }
 
 void opengl46_renderer::walk_light_query(TSubModel *Submodel, bool const Begin)
@@ -5131,6 +5126,9 @@ void opengl46_renderer::walk_light_query(TSubModel *Submodel, bool const Begin)
 	if (Begin) {
 		if (!Submodel->occlusion_query)
 			Submodel->occlusion_query.emplace(gl::query::ANY_SAMPLES_PASSED);
+		else if (auto const seen{Submodel->occlusion_query->result()}; seen.has_value())
+			// the query of the frame before, which has come by now; one which hasn't leaves the one before that
+			Submodel->glare_seen = (*seen > 0);
 		Submodel->occlusion_query->begin();
 	}
 	else

@@ -266,6 +266,10 @@ public:
 	float MaxY( float4x4 const &m );
     std::shared_ptr<std::vector<glm::vec2>> screen_touch_list; // for python screen touching
 	std::optional<gl::query> occlusion_query;
+	// the glare of the light: whether its point was seen by the last query whose result came (the opengl renderer), and how much of
+	// the glare is drawn, 0..1, which follows that slowly rather than switching it on and off frame by frame (scene_walk)
+	std::optional<bool> glare_seen;
+	float glare_shown{1.f};
     glm::mat4 future_transform;
 
 	void deserialize(std::istream&);
