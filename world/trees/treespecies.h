@@ -102,7 +102,8 @@ struct species
 	float twig_radius{0.012f}; // the leaves grow on what's thinner
 
 	// colours 0..255
-	glm::ivec3 bark{95, 85, 75};
+	glm::ivec3 bark{95, 85, 75}; // of the trunk
+	glm::ivec3 twig{0, 0, 0}; // of the branches and the twigs; 0 0 0: a darker, greyer bark
 	glm::ivec3 leaf_summer{70, 100, 45};
 	glm::ivec3 leaf_spring{110, 150, 60};
 	glm::ivec3 leaf_autumn{170, 120, 40};

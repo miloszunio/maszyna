@@ -178,7 +178,7 @@ std::string_view season_name(season const Season)
 
 std::string made_folder(season const Season, float const Share)
 {
-	return std::format("{}{}_{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f));
+	return std::format("{}{}_{}_g{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f), generator_version);
 }
 
 std::optional<species> species_named(std::string_view const Id, std::string_view const Profiles)
@@ -208,9 +208,11 @@ bool write_variant(variant const &Variant, season const Season, float const Shar
 	}
 	auto const tree{instance_of(Variant)};
 	auto const skeleton{grow(*profile, tree)};
+	// a bare tree shows its twigs: the triangles the leaves don't take go to them
+	auto const bare{look_of(*profile, Season).leaves <= 0.f};
 	std::vector<tree_mesh> meshes;
 	for (int level = 0; level < levels; ++level)
-		meshes.push_back(build_mesh(skeleton, *profile, tree, level, Share));
+		meshes.push_back(build_mesh(skeleton, *profile, tree, level, bare ? 1.f : Share));
 	std::error_code made;
 	std::filesystem::create_directories(std::filesystem::path{Path}.parent_path(), made);
 	// written aside and renamed, so a model half written is never read

@@ -49,6 +49,14 @@ glm::ivec3 mix(glm::ivec3 const &From, glm::ivec3 const &To, float const Share)
 	return glm::ivec3{glm::vec3{std::lerp(from.r, to.r, Share), std::lerp(from.g, to.g, Share), std::lerp(from.b, to.b, Share)} + 0.5f};
 }
 
+// the colour of the branches: given, or the bark darker and greyer
+glm::ivec3 twig_colour(species const &Species)
+{
+	if (Species.twig != glm::ivec3{0})
+		return Species.twig;
+	return mix(Species.bark, glm::ivec3{78, 70, 62}, 0.6f);
+}
+
 struct submodel
 {
 	std::string name;
@@ -167,7 +175,11 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 		auto const far{index < Settings.distances.size() ? Settings.distances[index] : 3000.f};
 		auto const named{[&level, near, far](std::string_view const Name, glm::ivec3 const &Colour) { return submodel{std::format("lod{}_{}", level.level, Name), Colour, near, far}; }};
 		if (auto const *bark{level.find(part::bark)})
-			write_part(Out, named("bark", Species.bark), *bark, [](vertex const &) { return true; });
+		{
+			// the trunk in the colour of the bark, the branches in that of the twigs: the white birch has dark twigs
+			write_part(Out, named("bark", Species.bark), *bark, [](vertex const &Vertex) { return Vertex.flex <= 0.f; });
+			write_part(Out, named("branches", twig_colour(Species)), *bark, [](vertex const &Vertex) { return Vertex.flex > 0.f; });
+		}
 		if (auto const *leaves{level.find(part::leaves)}; leaves != nullptr && look.leaves > 0.f)
 		{
 			// three shades, by the rank of the leaves still on

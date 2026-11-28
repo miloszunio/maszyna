@@ -46,12 +46,13 @@ leaf_size 0.17
 leaf_density 30
 leaf_budget 11000
 twig_radius 0.03
-bark 135 85 60
+bark 122 82 60
 leaf_summer 62 88 52
 leaf_spring 70 98 55
 leaf_autumn 62 88 52
 evergreen 1
 stiffness 1.1
+twig 92 74 60
 )tree"};
 
 constexpr std::string_view spruce{R"tree(
@@ -149,7 +150,7 @@ leaf_size 0.075
 leaf_density 30
 leaf_budget 12000
 twig_radius 0.01
-bark 222 218 208
+bark 196 192 184
 leaf_summer 85 120 50
 leaf_spring 130 170 70
 leaf_autumn 215 175 50
@@ -159,6 +160,7 @@ colour_day 265
 fall_day 295
 stiffness 0.8
 hang 0.7
+twig 72 54 48
 )tree"};
 
 constexpr std::string_view mirabelle{R"tree(
@@ -301,7 +303,7 @@ leaf_size 0.11
 leaf_density 22
 leaf_budget 12000
 twig_radius 0.013
-bark 95 88 80
+bark 90 84 76
 leaf_summer 62 92 44
 leaf_spring 120 160 70
 leaf_autumn 200 175 60
@@ -448,7 +450,7 @@ leaf_size 0.08
 leaf_density 30
 leaf_budget 13000
 twig_radius 0.011
-bark 150 148 140
+bark 132 130 124
 leaf_summer 60 98 42
 leaf_spring 140 180 70
 leaf_autumn 175 110 45
@@ -486,7 +488,7 @@ leaf_size 0.075
 leaf_density 30
 leaf_budget 12000
 twig_radius 0.01
-bark 120 120 112
+bark 112 112 106
 leaf_summer 58 92 40
 leaf_spring 130 170 70
 leaf_autumn 200 165 60

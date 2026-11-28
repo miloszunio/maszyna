@@ -15,6 +15,7 @@ http://mozilla.org/MPL/2.0/.
 // game makes its binary copy as it does for any text model
 
 #include <string>
+#include <string_view>
 
 namespace treegenx
 {
@@ -25,5 +26,8 @@ std::string resolve(std::string const &Name);
 
 // the share of the leaves of a full tree the trees of the pool carry (eu07.ini: treegenx.share)
 float share();
+
+// the time of the year the trees are made for: spring, summer, autumn or winter (eu07.ini: treegenx.season, auto by the date)
+std::string_view season_name();
 
 } // namespace treegenx

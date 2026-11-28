@@ -130,6 +130,7 @@ constexpr std::array numbers{number_key{"stem_spread", &species::stem_spread},
 // the keys of a colour
 using colour_key = std::pair<std::string_view, glm::ivec3 species::*>;
 constexpr std::array colours{colour_key{"bark", &species::bark},
+                             colour_key{"twig", &species::twig},
                              colour_key{"leaf_summer", &species::leaf_summer},
                              colour_key{"leaf_spring", &species::leaf_spring},
                              colour_key{"leaf_autumn", &species::leaf_autumn},

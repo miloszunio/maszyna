@@ -988,6 +988,10 @@ void editor_mode::render_treegenx_pool()
 	ImGui::SetNextItemWidth(120.0f);
 	ImGui::DragFloat(STR_C("Drawn up to (m)##treegenx"), &settings.range, 10.0f, 200.0f, 10000.0f, "%.0f");
 	ImGui::TextDisabled(STR_C("Leaves of a full tree carried: %.0f%% (eu07.ini: treegenx.share)"), static_cast<double>(treegenx::share()) * 100.0);
+	auto const season{std::string{treegenx::season_name()}};
+	ImGui::TextDisabled(STR_C("Made for the %s, as the scenery is loaded (eu07.ini: treegenx.season)"), STR_C(season.c_str()));
+	item_tooltip(STR_C("auto: by the date the scenery starts at; or spring, summer, autumn, winter. The trees of a scenery loaded change only with the next "
+	                   "loading"));
 }
 
 void editor_mode::render_treegenx_actions()

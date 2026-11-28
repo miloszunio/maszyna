@@ -27,6 +27,8 @@ namespace trees
 
 // the folder of the models of the pool among the models of the game, as the sceneries name them
 inline constexpr std::string_view pool_folder{"treegenx/"};
+// raised with every change to what the generator makes: the models made before are then made again, in a folder of their own
+inline constexpr int generator_version{2};
 
 struct pool_settings
 {
@@ -74,7 +76,7 @@ season season_of(int YearDay);
 // spring, summer, autumn, winter: as the folders of the made models are named
 std::string_view season_name(season Season);
 
-// the models of the variants made for a time of the year and a share of the leaves: treegenx/summer_40/
+// the models of the variants made for a time of the year and a share of the leaves: treegenx/summer_40_g2/
 std::string made_folder(season Season, float Share);
 
 // the variant grown and written as a text model, the levels of detail drawn up to their distances. returns: false with Error set
