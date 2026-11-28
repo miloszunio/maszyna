@@ -9,8 +9,10 @@ http://mozilla.org/MPL/2.0/.
 
 #pragma once
 
+#include <vector>
+
 // the cloud of snow a vehicle throws up as it goes through the loose snow lying on the track (gfx.snow.wake): the particles of the
-// sources particle_manager::insert_snow_wake() puts at its ends, the more and the faster the faster it goes
+// sources particle_manager::insert_snow_wake() puts under its wheel sets, the more and the faster the faster it goes
 namespace snow_wake {
 
 // what the vehicle meets: its speed, m/s, the snow lying on the track before it, m (TTrack::snow_at()), how much of the snow
@@ -32,5 +34,21 @@ float carried_share(double const Speed);
 float rate_scale(double const Speed);
 // what the launch velocity of the particles is multiplied by: the faster the vehicle, the further the snow flies
 float velocity_scale(double const Speed);
+
+// what the vehicle runs on (its .fiz): how many axles it has, the distance between its bogie pivots and between the axles of a
+// bogie, m (TMoverParameters::NAxles, BDist, ADist), and its length, m
+struct running_gear {
+	int axles{0};
+	double bogies{0.0};
+	double axle_spacing{0.0};
+	double length{0.0};
+};
+// most wheel sets of a vehicle given a source of their own
+int constexpr MAX_AXLES{12};
+// where the wheel sets of the vehicle are, m from its centre along it: each throws up the snow under it. a vehicle on bogies
+// (four axles or more and the pivots further apart than the axles) has half of them in each bogie, spread over the axle spacing
+// around its pivot; one without has them spread evenly over the longer of the two distances. with neither known, two near its
+// ends, 1.5 m in from the buffers, as the cloud was thrown before the wheel sets were known
+std::vector<double> axle_offsets(running_gear const &Gear);
 
 } // namespace snow_wake

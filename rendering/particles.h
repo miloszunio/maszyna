@@ -254,9 +254,10 @@ public:
     bool
         insert( std::string const &Sourcetemplate, TAnimModel const *Node, glm::dvec3 const Location );
     // adds a source of the cloud of snow a vehicle throws up (vehicle/snowwake.h) at Location relative to the vehicle; its
-    // template is built in, no data file needed
+    // template is built in, no data file needed. Share: the part of the cloud of the whole vehicle this source throws up, which
+    // scales its rate and its room for particles (1: as much as a source at each end of the vehicle threw)
     void
-        insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location );
+        insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location, float const Share = 1.f );
     // updates state of all owned emitters
     void
         update();

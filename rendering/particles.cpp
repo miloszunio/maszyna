@@ -561,7 +561,7 @@ particle_manager::insert( std::string const &Sourcetemplate, TAnimModel const *N
 }
 
 void
-particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location ) {
+particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location, float const Share ) {
 
     if( false == m_snowwaketemplate.has_value() ) {
         // a fine aerosol of powder drawn out from under the vehicle at the heads of the rails, thin like the mist of a fog machine:
@@ -586,7 +586,8 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     auto &source { m_sources.back() };
     source.initialize();
     // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
-    source.m_max_particles = static_cast<std::size_t>( 5000.f * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_max_particles = static_cast<std::size_t>( 5000.f * Share * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_spawnrate *= Share;
     source.m_offset = Location;
     source.bind( Vehicle );
 }
