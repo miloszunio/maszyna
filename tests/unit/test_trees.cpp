@@ -341,6 +341,7 @@ TEST_CASE("treegenx: a variant is written as a text model for its time of the ye
 	std::ifstream file{path, std::ios::binary};
 	std::stringstream text;
 	text << file.rdbuf();
+	file.close(); // Windows keeps a file that is open from being removed
 	CHECK(text.str().find("Name: lod0_flowers") != std::string::npos);
 	CHECK(text.str().find("Name: lod1_bark") != std::string::npos);
 	CHECK_FALSE(std::filesystem::exists(path + ".part"));
