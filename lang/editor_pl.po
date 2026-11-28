@@ -19713,3 +19713,21 @@ msgstr "Przy drodze"
 
 msgid "In the open"
 msgstr "W otwartym terenie"
+
+msgid "Made for the %s, as the scenery is loaded (eu07.ini: treegenx.season)"
+msgstr "Zrobione na %s, przy wczytaniu scenerii (eu07.ini: treegenx.season)"
+
+msgid "auto: by the date the scenery starts at; or spring, summer, autumn, winter. The trees of a scenery loaded change only with the next loading"
+msgstr "auto: według daty startu scenerii; albo spring, summer, autumn, winter. Drzewa wczytanej scenerii zmieniają się dopiero przy następnym wczytaniu"
+
+msgid "spring"
+msgstr "wiosnę"
+
+msgid "summer"
+msgstr "lato"
+
+msgid "autumn"
+msgstr "jesień"
+
+msgid "winter"
+msgstr "zimę"

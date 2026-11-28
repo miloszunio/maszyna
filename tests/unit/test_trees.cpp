@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -348,7 +349,7 @@ TEST_CASE("treegenx: a variant is written as a text model for its time of the ye
 	CHECK_FALSE(trees::write_variant(unknown, trees::season::summer, 0.4f, "", path, error));
 	CHECK(error.find("baobab") != std::string::npos);
 	std::filesystem::remove_all(std::filesystem::path{path}.parent_path());
-	CHECK(trees::made_folder(trees::season::autumn, 0.4f) == "treegenx/autumn_40/");
+	CHECK(trees::made_folder(trees::season::autumn, 0.4f) == std::format("treegenx/autumn_40_g{}/", trees::generator_version));
 	CHECK(trees::season_of(200) == trees::season::summer);
 	CHECK(trees::season_of(10) == trees::season::winter);
 }
