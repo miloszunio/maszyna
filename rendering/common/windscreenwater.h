@@ -137,6 +137,9 @@ class windscreen_water
 	// the wipers of the vehicle laid over the glasses found by their shape: each blade a pivot under the bottom edge of its glass and
 	// an arc it sweeps, put in the maps of the glasses as the masks of the wipers
 	void lay_wipers(std::vector<found_glass> const &Glasses);
+	// the wipers of the vehicle's own model (animwiperprefix, the parts _p1 and _p3) laid over the glasses found by their shape
+	// along the sweep they make there; false when the vehicle has none or none goes over these glasses
+	bool lay_model_wipers(std::vector<found_glass> const &Glasses);
 	// the place of the virtual wipers over their sweep, 0..1, stepped by Seconds
 	float virtual_wipers(TMoverParameters const &Mover, double Seconds);
 	// the slots given to the materials of the glasses (every frame: a material made anew takes its default params)
@@ -155,6 +158,8 @@ class windscreen_water
 	std::vector<TModel3d const *> m_dressed; // the models of the vehicles seen from outside dressed already
 	bool m_virtualwipers{false};
 	std::size_t m_virtualblades{0}; // one on each windscreen found by its shape
+	bool m_modelwipers{false}; // the masks are laid from the wipers of the vehicle's model
+	std::array<int, 4> m_bladewiper{-1, -1, -1, -1}; // the wiper of the vehicle each channel of the masks follows
 	// the glasses found by their shape: the windscreens (true) and the side windows (false); only their triangles at the outside of
 	// the cab are laid into their maps, the glasses of the gauges of the same submodel left out
 	std::unordered_map<material_handle, bool> m_foundahead; // the glasses found by their shape on a vehicle without wipers have virtual ones

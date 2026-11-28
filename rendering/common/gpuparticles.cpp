@@ -98,7 +98,15 @@ void gpu_particles::layout(particle_manager &Particles)
 		++kept;
 	if ((kept == m_requested.size()) && (kept == sources.size()) && m_storage)
 		return;
-	if (kept < m_requested.size())
+	// more places asked for than there are: every source gets its share of them, so the ones coming late (the snow thrown up by
+	// a vehicle, set up when it first goes through snow) aren't left without any; the shares change with every source, so all anew
+	std::size_t asked{0};
+	for (auto const &source : sources)
+		asked += std::min<std::size_t>(source.max_particles(), MAX_SMOKE_PLACES);
+	auto const share{asked > MAX_SMOKE_PLACES ? static_cast<double>(MAX_SMOKE_PLACES) / static_cast<double>(asked) : 1.0};
+	if (share < 1.0)
+		kept = 0;
+	if ((kept < m_requested.size()) || ((share < 1.0) && (false == m_requested.empty())))
 	{
 		// a source went away or changed: all anew
 		kept = 0;
@@ -115,7 +123,7 @@ void gpu_particles::layout(particle_manager &Particles)
 	for (std::size_t i = kept; i < sources.size(); ++i)
 	{
 		m_requested[i] = sources[i].max_particles();
-		auto const size{static_cast<std::uint32_t>(std::min<std::size_t>(m_requested[i], MAX_SMOKE_PLACES))};
+		auto const size{static_cast<std::uint32_t>(static_cast<double>(std::min<std::size_t>(m_requested[i], MAX_SMOKE_PLACES)) * share)};
 		m_pool[i] = pool_source{};
 		if (first + size > MAX_SMOKE_PLACES)
 		{

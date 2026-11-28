@@ -86,6 +86,12 @@ float constexpr PANE_LEAST_WIDTH{0.2f};
 // wiper switch (TMoverParameters::wiperSwitchPos: 1 slow, 2 and up fast): seconds of a sweep there and back
 double constexpr VIRTUAL_SLOW{2.4};
 double constexpr VIRTUAL_FAST{1.2};
+// the wipers of the vehicle's own model (animwiperprefix) laid over a glass found by its shape: their sweep in so many samples; a
+// texel is wiped where a blade passes this close to it across the glass (m), and this close along its axis (the blade lies outside
+// the glass of the cab)
+std::size_t constexpr WIPER_SAMPLES{256};
+float constexpr WIPER_WIDTH{0.03f};
+float constexpr WIPER_DEPTH{0.35f};
 
 // whether the material is a glass: one of mat_rain_windscreen, with a mask of the wipers
 bool is_glass(opengl_material const *Material)
@@ -410,6 +416,128 @@ void lay_blade(glass_plane const &Plane, std::vector<bool> const &On, glm::vec2 
 		}
 		Mask[texel][Channel] = std::max((WIPER_REST - angle) / (WIPER_REST - WIPER_END), 0.001f);
 	}
+}
+
+// whether Submodel is Branch or lies under it
+bool lies_under(TSubModel *Branch, TSubModel const *Submodel)
+{
+	if (Branch == Submodel)
+	{
+		return true;
+	}
+	for (auto *child{Branch->ChildGet()}; child != nullptr; child = child->NextGet())
+	{
+		if (lies_under(child, Submodel))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// the blade of a wiper of the vehicle's own model over its sweep: a line in the space of the model at each of the samples
+struct wiper_sweep
+{
+	glm::vec3 axis{0.f}; // the axis it turns about, out of the glass
+	std::vector<std::array<glm::vec3, 2>> blade; // the ends of the blade at each sample, the place on the sweep (k + 1) / samples
+};
+
+// the ends of the longest extent of a submodel, in its own space: the line its blade lies along
+std::array<glm::vec3, 2> blade_line(TSubModel const *Blade)
+{
+	auto const &vertices{submodel_vertices(Blade)};
+	glm::vec3 lower{std::numeric_limits<float>::max()};
+	glm::vec3 upper{std::numeric_limits<float>::lowest()};
+	for (auto const &vertex : vertices)
+	{
+		lower = glm::min(lower, vertex.position);
+		upper = glm::max(upper, vertex.position);
+	}
+	auto const size{upper - lower};
+	glm::length_t longest{0};
+	for (glm::length_t k = 1; k < 3; ++k)
+	{
+		if (size[k] > size[longest])
+			longest = k;
+	}
+	auto from{(lower + upper) * 0.5f};
+	auto to{from};
+	from[longest] = lower[longest];
+	to[longest] = upper[longest];
+	return {from, to};
+}
+
+// the sweep of the wiper Number of the vehicle, its parts turned as TDynamicObject::UpdateWiper() turns them: the arm (p1) about
+// its own y by the angle, the blade (p3) back by it, so under the arm it keeps its bearing. nothing when it has no arm
+wiper_sweep sweep_of(TDynamicObject const &Vehicle, int const Number)
+{
+	wiper_sweep sweep;
+	auto const &anim{Vehicle.wipers[Number]};
+	if ((anim.smElement == nullptr) || (anim.smElement[0] == nullptr))
+	{
+		return sweep;
+	}
+	auto *arm{anim.smElement[0]};
+	auto const *blade{anim.smElement[2] != nullptr ? anim.smElement[2] : arm};
+	auto const line{blade_line(blade)};
+	if (glm::length(line[1] - line[0]) < 0.05f)
+	{
+		return sweep;
+	}
+	auto const armworld{submodel_transform(arm)};
+	auto const bladeworld{submodel_transform(blade)};
+	auto const under{(blade != arm) && lies_under(arm, blade)};
+	auto const toarm{glm::inverse(armworld) * bladeworld};
+	sweep.axis = glm::normalize(glm::vec3{armworld[1]});
+	auto const angle{(Number + 1) % 2 == 0 ? -Vehicle.MoverParameters->WiperAngle : Vehicle.MoverParameters->WiperAngle};
+	sweep.blade.reserve(WIPER_SAMPLES);
+	for (std::size_t k = 0; k < WIPER_SAMPLES; ++k)
+	{
+		auto const turn{static_cast<float>(glm::radians(smoothInterpolate(0.0, angle, static_cast<double>(k + 1) / static_cast<double>(WIPER_SAMPLES))))};
+		auto const armturned{glm::rotate(glm::mat4{1.f}, turn, glm::vec3{0.f, 1.f, 0.f})};
+		auto const back{glm::rotate(glm::mat4{1.f}, -turn, glm::vec3{0.f, 1.f, 0.f})};
+		glm::mat4 world;
+		if (blade == arm)
+			world = armworld * armturned;
+		else if (under)
+			world = armworld * armturned * toarm * back;
+		else
+			world = bladeworld * back;
+		sweep.blade.push_back({glm::vec3{world * glm::vec4{line[0], 1.f}}, glm::vec3{world * glm::vec4{line[1], 1.f}}});
+	}
+	return sweep;
+}
+
+// how far Place lies from the line From-To seen along Axis
+float distance_across(glm::vec3 const &Place, glm::vec3 const &From, glm::vec3 const &To, glm::vec3 const &Axis)
+{
+	auto const flat = [&Axis](glm::vec3 const &V) { return V - Axis * glm::dot(Axis, V); };
+	auto const p{flat(Place - From)};
+	auto const d{flat(To - From)};
+	auto const t{std::clamp(glm::dot(p, d) / std::max(glm::dot(d, d), 1e-9f), 0.f, 1.f)};
+	return glm::length(p - d * t);
+}
+
+// the place on its sweep (0..1] where the blade goes over Place, the middle of the samples it covers it at; 0 where it doesn't
+float swept_at(wiper_sweep const &Sweep, glm::vec3 const &Place)
+{
+	std::size_t first{WIPER_SAMPLES};
+	std::size_t last{0};
+	for (std::size_t k = 0; k < Sweep.blade.size(); ++k)
+	{
+		auto const &ends{Sweep.blade[k]};
+		if (std::abs(glm::dot(Sweep.axis, Place - (ends[0] + ends[1]) * 0.5f)) > WIPER_DEPTH)
+			continue;
+		if (distance_across(Place, ends[0], ends[1], Sweep.axis) > WIPER_WIDTH)
+			continue;
+		first = std::min(first, k);
+		last = k;
+	}
+	if (first > last)
+	{
+		return 0.f;
+	}
+	return std::max(static_cast<float>(first + last + 2) * 0.5f / static_cast<float>(WIPER_SAMPLES), 0.001f);
 }
 
 } // namespace
@@ -799,6 +927,11 @@ void windscreen_water::lay_wipers(std::vector<found_glass> const &Glasses)
 		}
 	}
 	std::ranges::sort(panes, [](pane const &A, pane const &B) { return A.across < B.across; });
+	m_modelwipers = false;
+	if (lay_model_wipers(Glasses))
+	{
+		return;
+	}
 	auto const own{m_vehicle != nullptr ? m_vehicle->dWiperPos.size() : 0};
 	// a vehicle without wipers of its own gets virtual ones, run by its wiper switch
 	m_virtualwipers = (own == 0);
@@ -812,11 +945,81 @@ void windscreen_water::lay_wipers(std::vector<found_glass> const &Glasses)
 	}
 	for (std::size_t i = 0; i < Glasses.size(); ++i)
 	{
+		std::array<std::size_t, 4> covered{};
+		std::size_t on{0};
+		for (std::size_t texel = 0; texel < masks[i].size(); ++texel)
+		{
+			on += Glasses[i].on[texel] ? 1 : 0;
+			for (glm::length_t k = 0; k < 4; ++k)
+				covered[static_cast<std::size_t>(k)] += (masks[i][texel][k] > 0.f) ? 1 : 0;
+		}
+		WriteLog("windscreen water: glass " + std::to_string(Glasses[i].slot + 1) + " plane " + std::to_string(Glasses[i].planar) + ", texels on it " + std::to_string(on) +
+		         ", wiped by the blades " + std::to_string(covered[0]) + " " + std::to_string(covered[1]) + " " + std::to_string(covered[2]) + " " + std::to_string(covered[3]));
 		gpu_blades(Glasses[i].slot, masks[i]);
 		m_glasses[Glasses[i].slot].baked = true;
 	}
 	WriteLog("windscreen water: " + std::to_string(panes.size()) + " windscreens found by their shape, " + std::to_string(blades) + (m_virtualwipers ? " virtual" : "") +
 	         " wiper blades laid over them");
+}
+
+bool windscreen_water::lay_model_wipers(std::vector<found_glass> const &Glasses)
+{
+	if ((m_vehicle == nullptr) || (m_vehicle->wipers == nullptr))
+	{
+		return false;
+	}
+	std::vector<wiper_sweep> sweeps;
+	for (int number = 0; number < static_cast<int>(m_vehicle->dWiperPos.size()); ++number)
+		sweeps.push_back(sweep_of(*m_vehicle, number));
+	// a channel of the masks for each wiper over these glasses, at most four
+	m_bladewiper.fill(-1);
+	std::size_t channels{0};
+	std::vector<std::vector<glm::vec4>> masks(Glasses.size(), std::vector<glm::vec4>(static_cast<std::size_t>(gl::WATER_MAP) * gl::WATER_MAP, glm::vec4{0.f}));
+	for (std::size_t number = 0; (number < sweeps.size()) && (channels < m_bladewiper.size()); ++number)
+	{
+		if (sweeps[number].blade.empty())
+			continue;
+		std::size_t wiped{0};
+		auto const channel{static_cast<glm::length_t>(channels)};
+		for (std::size_t i = 0; i < Glasses.size(); ++i)
+		{
+			auto const &glass{Glasses[i]};
+			for (std::size_t texel = 0; texel < glass.on.size(); ++texel)
+			{
+				if (false == glass.on[texel])
+					continue;
+				// two windscreens sharing their texture lie on the same texels, which keep the place of only one of them: the
+				// other is its mirror across the vehicle
+				auto const &place{glass.places[texel]};
+				auto at{swept_at(sweeps[number], place)};
+				if (at <= 0.f)
+					at = swept_at(sweeps[number], glm::vec3{-place.x, place.y, place.z});
+				if ((at <= 0.f) || (masks[i][texel][channel] > 0.f))
+					continue;
+				masks[i][texel][channel] = at;
+				++wiped;
+			}
+		}
+		if (wiped == 0)
+			continue;
+		m_bladewiper[channels] = static_cast<int>(number);
+		++channels;
+	}
+	if (channels == 0)
+	{
+		return false;
+	}
+	m_modelwipers = true;
+	m_virtualwipers = false;
+	m_virtualblades = 0;
+	for (std::size_t i = 0; i < Glasses.size(); ++i)
+	{
+		gpu_blades(Glasses[i].slot, masks[i]);
+		m_glasses[Glasses[i].slot].baked = true;
+	}
+	WriteLog("windscreen water: " + std::to_string(channels) + " wipers of the vehicle's model laid over the glasses found by their shape, wipers " + std::to_string(m_bladewiper[0] + 1) + " " +
+	         std::to_string(m_bladewiper[1] + 1) + " " + std::to_string(m_bladewiper[2] + 1) + " " + std::to_string(m_bladewiper[3] + 1));
+	return true;
 }
 
 void windscreen_water::update(double const Seconds)
@@ -858,7 +1061,13 @@ void windscreen_water::update(double const Seconds)
 		auto const count{static_cast<int>(vehicle->dWiperPos.size())};
 		for (int i = 0; i < 4; ++i)
 		{
-			if (i < count)
+			if (m_modelwipers)
+			{
+				// the masks laid from the wipers of the model: a channel for each of them, whichever cab
+				if (auto const number{m_bladewiper[static_cast<std::size_t>(i)]}; (number >= 0) && (number < count))
+					blades[i] = static_cast<float>(std::clamp(vehicle->dWiperPos[static_cast<std::size_t>(number)], 0.0, 1.0));
+			}
+			else if (i < count)
 			{
 				auto const index{cabactive > 0 ? i : count - 1 - i};
 				blades[i] = static_cast<float>(std::clamp(vehicle->dWiperPos[index], 0.0, 1.0));

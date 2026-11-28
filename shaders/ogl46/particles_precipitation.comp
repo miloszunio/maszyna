@@ -13,6 +13,9 @@
 
 layout(local_size_x = PARTICLE_GROUP_SIZE) in;
 
+// the share of the light of the fog a flake takes at least
+const float FLAKE_FOG_LIGHT = 0.8;
+
 // x, y: first particles of the second and of the third box, z: particles, w: 1 for snow, 0 for rain
 layout(location = 0) uniform uvec4 counts;
 // xyz: how far the wind took the particles less where the camera is, in each box (metres, 0 to the size of the box); w: how
@@ -104,13 +107,21 @@ void main()
 	if (opacity <= 0.002)
 		return;
 	vec3 tail = -move * timing.y;
-	// a drop is drawn as a streak up to 3 m long, a flake up to 8 cm: a flake stays a short dash in a storm and past a fast train
+	// a drop is drawn as a streak up to 3 m long, a flake up to 8 cm: a flake stays a short dash in a storm and past a fast train.
+	// near the camera a flake is shorter still, 3 cm a metre away (a streak there would fill half the view), and a big flake out
+	// of focus is a blot, not a strip
 	float streak = length(tail);
-	float longest = snow ? 0.08 : 3.0;
+	float longest = snow ? min(0.08, 0.03 * length(world)) : 3.0;
+	if (snow && (blur == 0.0))
+		longest = min(longest, 2.0 * width);
 	if (streak > longest)
 		tail *= longest / streak;
 	if (false == particle_visible(planes, world + 0.5 * tail, 0.5 * length(tail) + width))
 		return;
 	vec3 color = particle_light((view * vec4(world, 1.0)).xyz, world, options.y);
+	// a flake in the fog takes at least the light the fog around it scatters: at night in a snowstorm lit by the lamps the flakes
+	// near the camera are not dark strips against the lit fog
+	if (snow)
+		color = max(color, fog_color * FLAKE_FOG_LIGHT);
 	particle_emit(world, width, vec4(tail, blur), color * options.z, opacity, uint(timing.w));
 }
