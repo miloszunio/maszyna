@@ -36,11 +36,19 @@ struct detail
 	float leaf_scale{1.f}; // and how much larger they are for it
 };
 
-detail detail_of(int const Level)
+detail detail_of(int const Level, float const Share)
 {
-	if (Level <= 0)
-		return detail{};
-	return detail{0.02f, 6, 0.22f, 1.9f};
+	auto made{Level <= 0 ? detail{} : detail{0.02f, 6, 0.22f, 1.9f}};
+	// a lighter tree: fewer leaves, larger, and the thinnest twigs without bark
+	auto const share{std::clamp(Share, 0.05f, 1.f)};
+	made.leaf_share *= share;
+	made.leaf_scale *= std::min(2.2f, 1.f / std::sqrt(share));
+	if (share < 1.f)
+	{
+		made.thinnest = std::max(made.thinnest, 0.004f + 0.01f * (1.f - share));
+		made.sides_most = std::min(made.sides_most, Level <= 0 ? 10 : 5);
+	}
+	return made;
 }
 
 // the outline of a leaf: its width at points along it, the length being 1, from the stalk to the tip. the triangles go between the
@@ -100,8 +108,8 @@ struct leaf
 class builder
 {
   public:
-	builder(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level)
-	    : m_skeleton{Skeleton}, m_species{Species}, m_detail{detail_of(Level)}, m_random{Tree.seed ^ hash_text(Species.id) ^ 0x6d657368ULL}
+	builder(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share)
+	    : m_skeleton{Skeleton}, m_species{Species}, m_detail{detail_of(Level, Share)}, m_random{Tree.seed ^ hash_text(Species.id) ^ 0x6d657368ULL}
 	{
 		m_mesh.level = Level;
 		children();
@@ -557,9 +565,9 @@ mesh_part const *tree_mesh::find(part const Kind) const
 	return found == parts.end() ? nullptr : &*found;
 }
 
-tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level)
+tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share)
 {
-	return builder{Skeleton, Species, Tree, Level}.build();
+	return builder{Skeleton, Species, Tree, Level, Share}.build();
 }
 
 } // namespace trees

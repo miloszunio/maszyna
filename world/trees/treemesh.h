@@ -65,6 +65,8 @@ struct tree_mesh
 // the levels of detail made so far: 0 everything, 1 the twigs left out, the leaves fewer and larger
 int constexpr levels{2};
 
-tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int Level);
+// Share: of the leaves of the full tree, 1 for the full tree; under 1 the leaves are fewer and larger and the thinnest twigs have
+// no bark, for trees planted by the thousand
+tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int Level, float Share = 1.f);
 
 } // namespace trees

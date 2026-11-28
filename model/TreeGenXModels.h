@@ -1,0 +1,29 @@
+/*
+This Source Code Form is subject to the
+terms of the Mozilla Public License, v.
+2.0. If a copy of the MPL was not
+distributed with this file, You can
+obtain one at
+http://mozilla.org/MPL/2.0/.
+*/
+
+#pragma once
+
+// the models of the trees of TreeGenX (world/trees/treepool.h) as the model manager loads them: a scenery names a variant of the
+// pool (treegenx/dab_szypulkowy_h14_o_v2), and the model loaded is the one of that variant made for the time of the year of the
+// scenery, made the first time it's asked for and kept among the models of the game (models/treegenx/summer_40/...), where the
+// game makes its binary copy as it does for any text model
+
+#include <string>
+
+namespace treegenx
+{
+
+// Name: as the model manager has it, in lower case and without the extension. For a variant of the pool: the name of its model
+// for the time of the year, made first if it isn't there; for any other name the name as it is
+std::string resolve(std::string const &Name);
+
+// the share of the leaves of a full tree the trees of the pool carry (eu07.ini: treegenx.share)
+float share();
+
+} // namespace treegenx

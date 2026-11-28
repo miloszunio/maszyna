@@ -359,16 +359,21 @@ class grower
 		auto random{m_random.fork(0xc010U)};
 		std::vector<glm::vec3> pull;
 		std::vector<int> pulled;
+		// the reach widens while no branch feels any point: a crown of clumps far from the stems still gets its branches
+		auto reach{influence};
+		auto const farthest{std::max(influence, 2.5f * (m_plan.crown_radius + m_plan.height))};
 		for (int round = 0; round < 500 && false == Attractors.empty() && nodes().size() < nodes_most; ++round)
 		{
 			pull.assign(nodes().size(), glm::vec3{0.f});
 			pulled.assign(nodes().size(), 0);
+			auto felt{false};
 			std::erase_if(Attractors,
 			              [&](glm::vec3 const &Attractor)
 			              {
-				              auto const nearest{points.nearest(Attractor, influence, nodes())};
+				              auto const nearest{points.nearest(Attractor, reach, nodes())};
 				              if (nearest < 0)
 					              return false;
+				              felt = true;
 				              auto const offset{Attractor - nodes()[nearest].position};
 				              if (glm::dot(offset, offset) < kill * kill)
 					              return true;
@@ -376,6 +381,12 @@ class grower
 				              ++pulled[nearest];
 				              return false;
 			              });
+			if (false == felt && reach < farthest)
+			{
+				reach = std::min(farthest, reach * 1.6f);
+				continue;
+			}
+			reach = std::max(influence, reach / 1.6f);
 			if (false == sprout(pull, pulled, points, random))
 				break;
 		}
