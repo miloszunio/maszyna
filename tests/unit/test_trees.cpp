@@ -6,6 +6,7 @@
 #include "world/trees/treehabitat.h"
 #include "world/trees/treemath.h"
 #include "world/trees/treepool.h"
+#include "world/trees/treetexture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -432,4 +433,38 @@ TEST_CASE("treegenx: the mixes are kept as text and read back, and a species goe
 	CHECK(dominant < 700);
 	CHECK_FALSE(trees::mixes::read("dab_szypulkowy 3\n", error).has_value());
 	CHECK(error.find("line 1") != std::string::npos);
+}
+
+TEST_CASE("treegenx: the textures of a species tile, carry its colours and are written as TGA")
+{
+	auto const birch{trees::builtin_species("brzoza_brodawkowata")};
+	auto const oak{trees::builtin_species("dab_szypulkowy")};
+	REQUIRE(birch.has_value());
+	REQUIRE(oak.has_value());
+	CHECK(trees::look_of_bark(*birch) == trees::bark_look::birch);
+	CHECK(trees::look_of_bark(*oak) == trees::bark_look::furrowed);
+	auto const bark{trees::bark_image(*oak, oak->bark, false, 64)};
+	REQUIRE(bark.rgb.size() == 64u * 64u * 3u);
+	// the bark goes on round a branch and up it: its edges meet, the left column like the right one, the top row like the bottom one
+	auto const at{[&bark](int const X, int const Y, int const Channel) { return static_cast<int>(bark.rgb[(static_cast<std::size_t>(Y) * 64u + static_cast<std::size_t>(X)) * 3u + static_cast<std::size_t>(Channel)]); }};
+	int edges{0};
+	for (int y = 0; y < 64; ++y)
+		edges = std::max(edges, std::abs(at(0, y, 1) - at(63, y, 1)));
+	for (int x = 0; x < 64; ++x)
+		edges = std::max(edges, std::abs(at(x, 0, 1) - at(x, 63, 1)));
+	CHECK(edges < 40);
+	// on average about the colour of the profile
+	double green{0.0};
+	for (std::size_t index = 1; index < bark.rgb.size(); index += 3)
+		green += bark.rgb[index];
+	green /= 64.0 * 64.0;
+	CHECK(green == doctest::Approx(static_cast<double>(oak->bark.g)).epsilon(0.35));
+	auto const leaf{trees::leaf_image(*oak, oak->leaf_summer, 32)};
+	CHECK(leaf.rgb.size() == 32u * 32u * 3u);
+	CHECK(trees::texture_name(*oak, "bark") == "dab_szypulkowy_bark");
+	auto const path{(std::filesystem::temp_directory_path() / "treegenx_texture_test" / "bark.tga").string()};
+	std::string error;
+	REQUIRE(trees::write_tga(bark, path, error));
+	CHECK(std::filesystem::file_size(path) == 18u + 64u * 64u * 3u);
+	std::filesystem::remove_all(std::filesystem::path{path}.parent_path());
 }

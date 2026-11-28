@@ -8,9 +8,11 @@ http://mozilla.org/MPL/2.0/.
 */
 
 #include "world/trees/treeexport.h"
+#include "world/trees/treetexture.h"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <string>
@@ -63,6 +65,7 @@ struct submodel
 	glm::ivec3 colour{255};
 	float closest{0.f};
 	float farthest{0.f};
+	std::string map{"none"};
 };
 
 // the triangles of a part the filter keeps, as a submodel; nothing is written when none is kept
@@ -106,7 +109,7 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 	}
 	auto const &colour{Model.colour};
 	Out << std::format("Parent: none\nType: Mesh\nName: {}\nAnim: false\nAmbient: {} {} {}\nDiffuse: {} {} {}\n", Model.name, colour.r, colour.g, colour.b, colour.r, colour.g, colour.b)
-	    << "Specular: 0 0 0\nSelfIllum: false\nWire: false\nWireSize: 1\nOpacity: 1\nMap: none\n"
+	    << "Specular: 0 0 0\nSelfIllum: false\nWire: false\nWireSize: 1\nOpacity: 1\n" << std::format("Map: {}\n", Model.map)
 	    << std::format("MaxDistance: {}\nMinDistance: {}\n", Model.farthest, Model.closest) << "Transform:\n 1 0 0 0\n 0 1 0 0\n 0 0 1 0\n 0 0 0 1\n\n"
 	    << "NumIndices: " << indices.size() << "\n";
 	for (std::size_t index = 0; index < indices.size(); index += 3)
@@ -174,11 +177,19 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 		auto const closest{index == 0 || index > Settings.distances.size() ? 0.f : Settings.distances[index - 1]};
 		auto const farthest{index < Settings.distances.size() ? Settings.distances[index] : 3000.f};
 		auto const named{[&level, closest, farthest](std::string_view const Name, glm::ivec3 const &Colour) { return submodel{std::format("lod{}_{}", level.level, Name), Colour, closest, farthest}; }};
+		// a part with its texture, where the model is textured
+		auto const mapped{[&Species, &Settings, &named](std::string_view const Name, glm::ivec3 const &Colour, std::string_view const Texture)
+		                  {
+			                  auto made{named(Name, Colour)};
+			                  if (Settings.textured)
+				                  made.map = texture_name(Species, Texture);
+			                  return made;
+		                  }};
 		if (auto const *bark{level.find(part::bark)})
 		{
 			// the trunk in the colour of the bark, the branches in that of the twigs: the white birch has dark twigs
-			write_part(Out, named("bark", Species.bark), *bark, [](vertex const &Vertex) { return Vertex.flex <= 0.f; });
-			write_part(Out, named("branches", twig_colour(Species)), *bark, [](vertex const &Vertex) { return Vertex.flex > 0.f; });
+			write_part(Out, mapped("bark", Species.bark, "bark"), *bark, [](vertex const &Vertex) { return Vertex.flex <= 0.f; });
+			write_part(Out, mapped("branches", twig_colour(Species), "twig"), *bark, [](vertex const &Vertex) { return Vertex.flex > 0.f; });
 		}
 		if (auto const *leaves{level.find(part::leaves)}; leaves != nullptr && look.leaves > 0.f)
 		{
@@ -187,7 +198,7 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 			{
 				auto const low{look.leaves * static_cast<float>(shade) / 3.f};
 				auto const high{look.leaves * static_cast<float>(shade + 1) / 3.f};
-				write_part(Out, named(std::format("leaves{}", shade), mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f)), *leaves,
+				write_part(Out, mapped(std::format("leaves{}", shade), mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f), std::format("leaves{}", shade)), *leaves,
 				           [low, high](vertex const &Vertex) { return Vertex.rank >= low && Vertex.rank < high; });
 			}
 		}
@@ -196,6 +207,25 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 		if (auto const *fruits{level.find(part::fruits)}; fruits != nullptr && look.fruits)
 			write_part(Out, named("fruits", Species.fruit), *fruits, [](vertex const &) { return true; });
 	}
+}
+
+bool write_textures(species const &Species, season const Season, std::string const &Folder, std::string &Error)
+{
+	auto const missing{[&Folder, &Species](std::string_view const Part) { return false == std::filesystem::exists(Folder + texture_name(Species, Part) + ".tga"); }};
+	auto const write{[&Folder, &Species, &Error](std::string_view const Part, image const &Image) { return write_tga(Image, Folder + texture_name(Species, Part) + ".tga", Error); }};
+	if (missing("bark") && false == write("bark", bark_image(Species, Species.bark, false)))
+		return false;
+	if (missing("twig") && false == write("twig", bark_image(Species, twig_colour(Species), true)))
+		return false;
+	// the leaves in the three shades of the time of the year, as write_t3d() gives them
+	auto const look{look_of(Species, Season)};
+	for (int shade = 0; shade < 3; ++shade)
+	{
+		auto const part{std::format("leaves{}", shade)};
+		if (missing(part) && false == write(part, leaf_image(Species, mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f))))
+			return false;
+	}
+	return true;
 }
 
 } // namespace trees

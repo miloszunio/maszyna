@@ -62,8 +62,8 @@ struct tree_mesh
 	mesh_part const *find(part Kind) const;
 };
 
-// the levels of detail made so far: 0 everything, 1 the twigs left out, the leaves fewer and larger
-int constexpr levels{2};
+// the levels of detail: 0 everything, 1 the twigs left out, the leaves fewer and larger, 2 and 3 coarser still for the distance
+int constexpr levels{4};
 
 // Share: of the leaves of the full tree, 1 for the full tree; under 1 the leaves are fewer and larger and the thinnest twigs have
 // no bark, for trees planted by the thousand

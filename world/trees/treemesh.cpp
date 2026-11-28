@@ -10,6 +10,7 @@ http://mozilla.org/MPL/2.0/.
 #include "world/trees/treemesh.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <span>
@@ -38,7 +39,16 @@ struct detail
 
 detail detail_of(int const Level, float const Share)
 {
-	auto made{Level <= 0 ? detail{} : detail{0.02f, 6, 0.22f, 1.9f}};
+	// each level further off keeps the thicker branches only, with fewer sides, and fewer leaves made larger to fill the crown as
+	// much: 0 everything, 1 the twigs left out, 2 the main limbs and clumps of leaves, 3 the trunk, the biggest limbs and a few
+	// big clumps, for the far distance
+	constexpr std::array<detail, levels> table{
+	    detail{0.f, 14, 1.f, 1.f},
+	    detail{0.05f, 4, 0.05f, 3.5f},
+	    detail{0.1f, 3, 0.01f, 8.f},
+	    detail{0.25f, 3, 0.002f, 16.f},
+	};
+	auto made{table[static_cast<std::size_t>(std::clamp(Level, 0, levels - 1))]};
 	// a lighter tree: fewer leaves, larger, and the thinnest twigs without bark
 	auto const share{std::clamp(Share, 0.05f, 1.f)};
 	made.leaf_share *= share;
@@ -46,7 +56,8 @@ detail detail_of(int const Level, float const Share)
 	if (share < 1.f)
 	{
 		made.thinnest = std::max(made.thinnest, 0.004f + 0.01f * (1.f - share));
-		made.sides_most = std::min(made.sides_most, Level <= 0 ? 10 : 5);
+		if (Level <= 0)
+			made.sides_most = std::min(made.sides_most, 10);
 	}
 	return made;
 }

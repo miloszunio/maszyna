@@ -151,11 +151,12 @@ instance instance_of(variant const &Variant)
 season season_of(int const YearDay)
 {
 	using enum season;
-	if (YearDay >= 80 && YearDay < 152)
+	// as the game turns the seasons of its textures (world_environment::compute_season()), so the trees go with the rest
+	if (YearDay > 65 && YearDay <= 158)
 		return spring;
-	if (YearDay >= 152 && YearDay < 258)
+	if (YearDay > 158 && YearDay <= 252)
 		return summer;
-	if (YearDay >= 258 && YearDay < 330)
+	if (YearDay > 252 && YearDay <= 341)
 		return autumn;
 	return winter;
 }
@@ -176,9 +177,9 @@ std::string_view season_name(season const Season)
 	}
 }
 
-std::string made_folder(season const Season, float const Share)
+std::string made_folder(season const Season, float const Share, bool const Trackside)
 {
-	return std::format("{}{}_{}_g{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f), generator_version);
+	return std::format("{}{}_{}_g{}{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f), generator_version, Trackside ? "_t" : "");
 }
 
 std::optional<species> species_named(std::string_view const Id, std::string_view const Profiles)
@@ -198,7 +199,7 @@ std::optional<species> species_named(std::string_view const Id, std::string_view
 	return builtin_species(Id);
 }
 
-bool write_variant(variant const &Variant, season const Season, float const Share, std::string_view const Profiles, std::string const &Path, std::string &Error)
+bool write_variant(variant const &Variant, season const Season, float const Share, std::string_view const Profiles, std::string const &Path, std::string &Error, bool const Trackside)
 {
 	auto const profile{species_named(Variant.species, Profiles)};
 	if (false == profile.has_value())
@@ -215,6 +216,9 @@ bool write_variant(variant const &Variant, season const Season, float const Shar
 		meshes.push_back(build_mesh(skeleton, *profile, tree, level, bare ? 1.f : Share));
 	std::error_code made;
 	std::filesystem::create_directories(std::filesystem::path{Path}.parent_path(), made);
+	// the textures of the species beside the model, the first time a model of it is made in the folder
+	if (false == write_textures(*profile, Season, std::filesystem::path{Path}.parent_path().generic_string() + "/", Error))
+		return false;
 	// written aside and renamed, so a model half written is never read
 	auto const part{Path + ".part"};
 	{
@@ -226,8 +230,13 @@ bool write_variant(variant const &Variant, season const Season, float const Shar
 		}
 		export_settings settings;
 		settings.time = Season;
-		// the far level as far as a tree can be told from the others; a scenery's own range of the node limits it more
-		settings.distances = {100.f, 2500.f};
+		settings.textured = true;
+		// the levels changing as a tree gets smaller on the screen, the far one as far as a tree can be told from the others; a
+		// scenery's own range of the node limits it more
+		settings.distances = {40.f, 150.f, 500.f, 1500.f};
+		if (Trackside)
+			for (auto &distance : settings.distances)
+				distance *= trackside_reach;
 		write_t3d(out, meshes, *profile, settings);
 		if (false == out.good())
 		{

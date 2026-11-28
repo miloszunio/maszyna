@@ -115,7 +115,11 @@ TModelsManager::GetModel(std::string const &Name, bool const Dynamic, bool const
     erase_extension( filename );
     filename = ToLower( filename );
     // a tree of TreeGenX: the model of its variant for the time of the year, made the first time
-    filename = treegenx::resolve( filename );
+    if( auto const resolved { treegenx::resolve( filename ) }; resolved != filename ) {
+        // its textures are made beside the model, in the folder of the time of the year
+        Global.asCurrentTexturePath = std::string{ paths::models } + resolved.substr( 0, resolved.rfind( '/' ) + 1 );
+        filename = resolved;
+    }
 	std::string postfix;
 	if (uid != 0)
 		postfix = "^^" + std::to_string(uid);
