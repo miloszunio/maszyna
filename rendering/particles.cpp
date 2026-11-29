@@ -568,11 +568,11 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
         // a fine aerosol of powder drawn out from under the vehicle at the heads of the rails, thin like the mist of a fog machine:
         // small particles let out slowly and mostly sideways, swelling into a soft cloud which hangs and settles slowly
         cParser parser {
-            "spawn_rate: 420 "
+            "spawn_rate: 260 "
             "initializer: { min_inclination: 55 max_inclination: 90 min_velocity: 0.3 max_velocity: 1.1 "
-            "min_size: 0.12 max_size: 0.3 min_opacity: 0.05 max_opacity: 0.12 color: [ 255, 255, 255 ] } "
+            "min_size: 0.12 max_size: 0.3 min_opacity: 0.03 max_opacity: 0.08 color: [ 255, 255, 255 ] } "
             "size_change: { step: 0.7 min: 0.05 max: 5.0 } "
-            "opacity_change: { step: -0.025 min: 0.0 max: 1.0 } "
+            "opacity_change: { step: -0.01 min: 0.0 max: 1.0 } "
             "terminal_velocity: -0.08 "
             "drag: 1.6 "
             "spread: 0.5 "
@@ -587,7 +587,7 @@ particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 co
     auto &source { m_sources.back() };
     source.initialize();
     // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
-    source.m_max_particles = static_cast<std::size_t>( 5000.f * Share * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_max_particles = static_cast<std::size_t>( 8000.f * Share * std::max( Global.SmokeFidelity, 0.25f ) );
     source.m_spawnrate *= Share;
     source.m_offset = Location;
     source.bind( Vehicle );
