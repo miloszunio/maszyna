@@ -27,6 +27,10 @@ struct conditions {
 // how much snow is thrown up, 0..1: none at a walking pace, on a track with a few centimetres or none, or in wet snow which
 // packs instead of flying; full in deep dry powder once the vehicle goes faster than a run
 float strength(conditions const &Conditions);
+// the snow a vehicle throws up, m: Ahead what lies on the track before it, Beside the depth lying around (snow_cover::depth()). a vehicle
+// behind another one goes over the track it cleared, yet the air the train drags along still lifts the loose snow beside the track
+// and what the ones before it threw up: half of what lies there
+double lifted(double const Ahead, double const Beside);
 // what share of the velocity of the vehicle the particles born now get: the air it drags along carries the cloud after it.
 // none up to 20 km/h, a tenth at 40 km/h, most of 0.45 from 90 km/h: the rest leaves the cloud trailing behind the source
 float carried_share(double const Speed);

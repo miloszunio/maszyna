@@ -626,6 +626,7 @@ private:
     bool m_startjoltplayed { false };
     bool m_snowwake { false }; // the sources of the cloud of snow it throws up are put at its ends (gfx.snow.wake)
     double m_snowahead { 0.0 }; // m, the snow lying on the track just before the vehicle, not yet cleared by its axles
+    double m_snowlifted { 0.0 }; // m, the snow it throws up: before it, or beside the track behind a vehicle which cleared it (snow_wake::lifted())
     ByEnd<coupler_sounds> m_couplersounds; // always front and rear
     std::vector<pantograph_sounds> m_pantographsounds; // typically 2 but can be less (or more?)
     std::vector<door_sounds> m_doorsounds; // can expect symmetrical arrangement, but don't count on it
@@ -697,6 +698,9 @@ public:
     // the snow lying on the track just before the vehicle, m: what the cloud it throws up comes from (vehicle/snowwake.h)
     double snow_ahead() const {
         return m_snowahead; }
+    // the snow it throws up, m (snow_wake::lifted())
+    double snow_lifted() const {
+        return m_snowlifted; }
 private:
 
     std::string rTypeName; // nazwa typu pojazdu

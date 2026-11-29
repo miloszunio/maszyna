@@ -67,3 +67,13 @@ TEST_CASE("snow wake: without the axles known, the two sources near the ends as 
 		CHECK(std::abs(offset) <= 4.5);
 	}
 }
+
+TEST_CASE("snow wake: a vehicle on a cleared track still lifts the snow beside it")
+{
+	// the first one meets the snow on the track
+	CHECK(snow_wake::lifted(0.22, 0.22) == doctest::Approx(0.22));
+	// the ones behind it half of what lies beside the track
+	CHECK(snow_wake::lifted(0.0, 0.22) == doctest::Approx(0.11));
+	CHECK(snow_wake::strength({30.0, snow_wake::lifted(0.0, 0.22), 1.f, 0.f}) > 0.5f);
+	CHECK(snow_wake::lifted(0.0, 0.0) == 0.0);
+}
