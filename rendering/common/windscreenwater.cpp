@@ -19,6 +19,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Logs.h"
 #include "vehicle/DynObj.h"
 #include "vehicle/Train.h"
+#include "physics/vehicle.h"
 
 namespace gfx
 {
@@ -79,7 +80,7 @@ glm::mat4 submodel_transform(TSubModel const *Submodel)
 bool cab_windows_heated()
 {
 	auto const *vehicle{simulation::Train != nullptr ? simulation::Train->Dynamic() : nullptr};
-	return (vehicle == nullptr) || vehicle->MoverParameters->windows_heated();
+	return (vehicle == nullptr) || vehicle->physics->windows_heated();
 }
 
 float glass_precipitation()
@@ -354,7 +355,7 @@ void windscreen_water::update(double const Seconds)
 	// the blades of the wipers of the vehicle, as the glasses read them (the channels of the mask follow the wipers of the cab
 	// the vehicle is driven from)
 	glm::vec4 blades{-1.f};
-	if (auto const cabactive{vehicle->MoverParameters->CabActive}; cabactive != 0)
+	if (auto const cabactive{vehicle->physics->CabActive}; cabactive != 0)
 	{
 		auto const count{static_cast<int>(vehicle->dWiperPos.size())};
 		for (int i = 0; i < 4; ++i)
@@ -370,7 +371,7 @@ void windscreen_water::update(double const Seconds)
 	auto const toworld{glm::dmat3{vehicle->mMatrix}};
 	auto const tomodel{glm::inverse(toworld)};
 	auto const up{glm::normalize(glm::vec3{tomodel * glm::dvec3{0.0, 1.0, 0.0}})};
-	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - vehicle->VectorFront() * vehicle->MoverParameters->V)}};
+	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - vehicle->VectorFront() * vehicle->physics->V)}};
 	auto const heavy{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
 	auto const snow{Global.Weather == "snow:"};
 	auto const fall{snow ? SNOW_FALL : RAIN_FALL};
@@ -446,7 +447,7 @@ void windscreen_water::update(double const Seconds)
 	block.blades_before = glm::vec4{
 	    m_bladesbefore.x < 0.f ? blades.x : m_bladesbefore.x, m_bladesbefore.y < 0.f ? blades.y : m_bladesbefore.y, m_bladesbefore.z < 0.f ? blades.z : m_bladesbefore.z, m_bladesbefore.w < 0.f ? blades.w : m_bladesbefore.w};
 	// w: 1 when the glasses aren't heated, the flakes on them melting only in the air
-	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, vehicle->MoverParameters->windows_heated() ? 0.f : 1.f};
+	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, vehicle->physics->windows_heated() ? 0.f : 1.f};
 	block.counts = glm::uvec4{m_step * 2654435761u, most, 0u, 0u};
 	m_bladesbefore = blades;
 	gpu_step(block, most);

@@ -28,7 +28,7 @@ class TDynamicObject;
 namespace gfx
 {
 
-// whether the windscreens of the cab the train is driven from are heated (TMoverParameters::windows_heated()); true without one
+// whether the windscreens of the cab the train is driven from are heated (physics::Vehicle::windows_heated()); true without one
 bool cab_windows_heated();
 // what falls on the windscreens, as the block of the scene gives it to mat_rain_windscreen (rain_params.z): 0 rain, 1 snow, 2
 // snow on windscreens which aren't heated
