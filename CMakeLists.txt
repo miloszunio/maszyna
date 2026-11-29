@@ -861,6 +861,7 @@ set(CORE_SOURCES
 "vehicle/cameraviews.cpp"
 "vehicle/linebreaker.cpp"
 "vehicle/smoke.cpp"
+"vehicle/snowwake.cpp"
 "vehicle/odometer.cpp"
 "world/timetablestart.cpp"
 "vehicle/timetableservice.cpp"

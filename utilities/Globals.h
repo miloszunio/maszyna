@@ -660,6 +660,9 @@ struct global_settings {
     // gfx.wetsurfaces: the surfaces in the open darker and glossier where wet, glassy where iced, as the weather leaves the rails
     // (environment/railsurface.h); in the opengl 4.6 renderer. off by default, as gfx_snow
     bool gfx_wetsurfaces { false };
+    // gfx.snow.wake: the cloud of snow the vehicles throw up going through the loose snow on the tracks (vehicle/snowwake.h); only
+    // with gfx.snow and physics.snow on
+    bool gfx_snow_wake { true };
     bool gfx_skyvisibility_sun { true };
     bool gfx_skyvisibility_fog { true };
     // the occlusion only around the tracks with the tunnel flag (the geometry there makes the tunnel dark, the portals, the passage at

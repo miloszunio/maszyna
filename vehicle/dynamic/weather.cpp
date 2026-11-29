@@ -21,6 +21,8 @@ http://mozilla.org/MPL/2.0/.
 #include "environment/psychrometry.h"
 #include "environment/snowcover.h"
 #include "utilities/utilities.h"
+#include "vehicle/snowwake.h"
+#include "rendering/particles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,12 +31,16 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
 
     Track.snow = 0.0;
     Track.snow_density = 0.0;
+    m_snowahead = 0.0;
     if( false == Global.physics_snow ) { return; }
     auto const moving { std::abs( physics->V ) > 0.05 };
     for( auto *axle : { &Axle0, &Axle1 } ) {
         auto *track { axle->GetTrack() };
         // the tracks of the trains; the roads keep their snow as they are
         if( ( track == nullptr ) || ( ( track->iCategoryFlag & 1 ) == 0 ) ) { continue; }
+        // a metre and a half to either side, without the slack of the passage: behind the axle it's cleared, before it not yet
+        auto const distance { axle->GetTranslation() };
+        m_snowahead = std::max( { m_snowahead, track->snow_at( distance + 1.5, 0.0 ), track->snow_at( distance - 1.5, 0.0 ) } );
         Track.snow = std::max( Track.snow, track->snow_at( axle->GetTranslation() ) );
         if( moving ) {
             track->snow_cleared( axle->GetTranslation() );
@@ -42,6 +48,17 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     }
     if( Track.snow > 0.0 ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
+    }
+    // the first time it goes through snow which can fly up: a source of the cloud under each of its wheel sets, at the heads of the
+    // rails, which together throw up as much as the two at its ends did
+    if( moving && ( false == m_snowwake ) && ( m_snowahead > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
+        m_snowwake = true;
+        auto const axles { snow_wake::axle_offsets( {
+            physics->NAxles, physics->BDist, physics->ADist, physics->Dim.L } ) };
+        auto const share { 2.f / static_cast<float>( axles.size() ) };
+        for( auto const offset : axles ) {
+            simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, offset }, share );
+        }
     }
 }
 

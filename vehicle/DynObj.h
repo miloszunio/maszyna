@@ -624,6 +624,8 @@ private:
     // moving part and other external sounds
     sound_source m_startjolt { sound_placement::general }; // movement start jolt, played once on initial acceleration at slow enough speed
     bool m_startjoltplayed { false };
+    bool m_snowwake { false }; // the sources of the cloud of snow it throws up are put at its ends (gfx.snow.wake)
+    double m_snowahead { 0.0 }; // m, the snow lying on the track just before the vehicle, not yet cleared by its axles
     ByEnd<coupler_sounds> m_couplersounds; // always front and rear
     std::vector<pantograph_sounds> m_pantographsounds; // typically 2 but can be less (or more?)
     std::vector<door_sounds> m_doorsounds; // can expect symmetrical arrangement, but don't count on it
@@ -691,6 +693,11 @@ private:
     // where the strip of a pantograph meets the wire, world space
     glm::dvec3 pantograph_head( TAnimPant const &Pantograph ) const;
   private:
+public:
+    // the snow lying on the track just before the vehicle, m: what the cloud it throws up comes from (vehicle/snowwake.h)
+    double snow_ahead() const {
+        return m_snowahead; }
+private:
 
     std::string rTypeName; // nazwa typu pojazdu
 	std::string rReplacableSkin; // nazwa tekstury pojazdu

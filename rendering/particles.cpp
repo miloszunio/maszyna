@@ -18,6 +18,7 @@ http://mozilla.org/MPL/2.0/.
 #include "vehicle/smoke.h"
 #include "physics/vehicle.h"
 #include "vehicle/DynObj.h"
+#include "vehicle/snowwake.h"
 
 
 void
@@ -169,10 +170,43 @@ smoke_source::bind( TAnimModel const *Node ) {
 }
 
 // adds the particles to spawn in an update of Timedelta to m_spawncount
+namespace {
+
+// how much snow the vehicle throws up now (vehicle/snowwake.h)
+float snow_wake_strength( TDynamicObject const &Vehicle ) {
+
+    auto const &snow { simulation::Environment.weather().snow() };
+    return snow_wake::strength( { Vehicle.physics->V, Vehicle.snow_ahead(), snow.fresh(), snow.wetness() } );
+}
+
+// the velocity a snow wake source gives its particles born now: a share of the way its vehicle went in the update (the air it
+// drags along), none over a jump (the vehicle placed elsewhere)
+glm::vec3 snow_wake_carried( TDynamicObject const &Vehicle, glm::dvec3 const &From, glm::dvec3 const &To, double const Timedelta ) {
+
+    if( Timedelta <= 0.0 ) { return glm::vec3{ 0.f }; }
+    auto const velocity { ( To - From ) / Timedelta };
+    if( glm::length( velocity ) > 100.0 ) { return glm::vec3{ 0.f }; }
+    return glm::vec3{ velocity } * snow_wake::carried_share( Vehicle.physics->V );
+}
+
+} // namespace
+
 void
 smoke_source::accumulate_spawns( double const Timedelta, bool const Onlydespawn ) {
 
     auto const spawning { ( true == Global.Smoke ) && ( false == Onlydespawn ) };
+
+    if( m_snowwake ) {
+        // the snow thrown up: by the snow before the vehicle and its speed, while it's on the tracks
+        auto const &vehicle { *m_owner.vehicle };
+        auto const throws { spawning && vehicle.bEnabled ? snow_wake_strength( vehicle ) : 0.f };
+        auto const speed { vehicle.physics->V };
+        m_spawncount = std::min<float>(
+            static_cast<float>( m_spawncount + m_spawnrate * throws * snow_wake::rate_scale( speed ) * Timedelta * Global.SmokeFidelity ),
+            static_cast<float>( m_max_particles ) );
+        if( throws <= 0.f ) { m_spawncount = 0.f; }
+        return;
+    }
 
     if( m_ownertype == owner_type::vehicle ) {
 
@@ -210,6 +244,12 @@ smoke_source::update( double const Timedelta, bool const Onlydespawn ) {
         glm::dvec3{ std::numeric_limits<double>::max() },
         glm::dvec3{ std::numeric_limits<double>::lowest() } };
 
+    if( m_snowwake ) {
+        auto const here { location() };
+        m_carried = ( m_lastlocationset ? snow_wake_carried( *m_owner.vehicle, m_lastlocation, here, Timedelta ) : glm::vec3{ 0.f } );
+        m_lastlocation = here;
+        m_lastlocationset = true;
+    }
     accumulate_spawns( Timedelta, Onlydespawn );
     
     // update spawned particles
@@ -335,6 +375,7 @@ smoke_source::initialize( smoke_particle &Particle ) {
         launch_scales( velocityscale, opacityscale );
         Particle.opacity *= opacityscale;
         Particle.velocity *= velocityscale;
+        Particle.velocity += m_carried;
     }
 }
 
@@ -345,6 +386,12 @@ smoke_source::launch_scales( float &Velocity, float &Opacity ) const {
     Velocity = 1.f;
     Opacity = 1.f;
     if( m_ownertype != owner_type::vehicle ) { return; }
+    if( m_snowwake ) {
+        // the faster the vehicle, the further the snow flies; as thick as the snow it goes through
+        Velocity = snow_wake::velocity_scale( m_owner.vehicle->physics->V );
+        Opacity = std::max( snow_wake_strength( *m_owner.vehicle ), 0.f );
+        return;
+    }
 
     Opacity = static_cast<float>(m_owner.vehicle->physics->diesel.fill);
         if (m_owner.vehicle->physics->EngineType == TEngineType::DieselElectric)
@@ -429,6 +476,9 @@ smoke_source::update_gpu( double const Timedelta, bool const Onlydespawn ) {
     m_gpu.previous = ( m_gpu.started ? m_gpu.location : here );
     m_gpu.location = here;
     m_gpu.started = true;
+    m_gpu.carried = ( m_snowwake ? snow_wake_carried( *m_owner.vehicle, m_gpu.previous, m_gpu.location, Timedelta ) : glm::vec3{ 0.f } );
+    // the fine ice of the powder scatters the light it gets far more than smoke: lit brighter, white even under an overcast
+    m_gpu.brightness = ( m_snowwake ? 2.5f : 1.f );
 
     float velocityscale, opacityscale;
     launch_scales( velocityscale, opacityscale );
@@ -509,6 +559,38 @@ particle_manager::insert( std::string const &Sourcetemplate, TAnimModel const *N
     source.bind( Node );
 
     return true;
+}
+
+void
+particle_manager::insert_snow_wake( TDynamicObject const *Vehicle, glm::dvec3 const Location, float const Share ) {
+
+    if( false == m_snowwaketemplate.has_value() ) {
+        // a fine aerosol of powder drawn out from under the vehicle at the heads of the rails, thin like the mist of a fog machine:
+        // small particles let out slowly and mostly sideways, swelling into a soft cloud which hangs and settles slowly
+        cParser parser {
+            "spawn_rate: 420 "
+            "initializer: { min_inclination: 55 max_inclination: 90 min_velocity: 0.3 max_velocity: 1.1 "
+            "min_size: 0.12 max_size: 0.3 min_opacity: 0.05 max_opacity: 0.12 color: [ 255, 255, 255 ] } "
+            "size_change: { step: 0.7 min: 0.05 max: 5.0 } "
+            "opacity_change: { step: -0.025 min: 0.0 max: 1.0 } "
+            "terminal_velocity: -0.08 "
+            "drag: 1.6 "
+            "spread: 0.5 "
+            "fade_in: 0.15 " };
+        smoke_source source;
+        source.deserialize( parser );
+        source.m_opacitymodifier.bind( &Global.SmokeFidelity );
+        source.m_snowwake = true;
+        m_snowwaketemplate = source;
+    }
+    m_sources.emplace_back( *m_snowwaketemplate );
+    auto &source { m_sources.back() };
+    source.initialize();
+    // the cloud hangs for seconds behind a fast vehicle: room for what it throws up in that time, not the cap of the smoke
+    source.m_max_particles = static_cast<std::size_t>( 5000.f * Share * std::max( Global.SmokeFidelity, 0.25f ) );
+    source.m_spawnrate *= Share;
+    source.m_offset = Location;
+    source.bind( Vehicle );
 }
 
 // updates state of all owned emitters
