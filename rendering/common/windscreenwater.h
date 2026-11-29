@@ -25,12 +25,12 @@ struct opengl_material;
 class TModel3d;
 class TSubModel;
 class TDynamicObject;
-class TMoverParameters;
+namespace physics { class Vehicle; }
 
 namespace gfx
 {
 
-// whether the windscreens of the cab the train is driven from are heated (TMoverParameters::windows_heated()); true without one
+// whether the windscreens of the cab the train is driven from are heated (physics::Vehicle::windows_heated()); true without one
 bool cab_windows_heated();
 // what falls on the windscreens, as the block of the scene gives it to mat_rain_windscreen (rain_params.z): 0 rain, 1 snow, 2
 // snow on windscreens which aren't heated
@@ -138,7 +138,7 @@ class windscreen_water
 	// an arc it sweeps, put in the maps of the glasses as the masks of the wipers
 	void lay_wipers(std::vector<found_glass> const &Glasses);
 	// the place of the virtual wipers over their sweep, 0..1, stepped by Seconds
-	float virtual_wipers(TMoverParameters const &Mover, double Seconds);
+	float virtual_wipers(physics::Vehicle const &Mover, double Seconds);
 	// the slots given to the materials of the glasses (every frame: a material made anew takes its default params)
 	void assign(bool Assigned);
 

@@ -19,6 +19,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Logs.h"
 #include "vehicle/DynObj.h"
 #include "vehicle/Train.h"
+#include "physics/vehicle.h"
 
 #include <algorithm>
 #include <functional>
@@ -83,7 +84,7 @@ std::size_t constexpr PANE_BINS{128};
 std::size_t constexpr PANE_GAP_BINS{3};
 float constexpr PANE_LEAST_WIDTH{0.2f};
 // a vehicle without wipers of its own (no animwiperprefix in the .mmd) gets one on each windscreen found by its shape, run by its
-// wiper switch (TMoverParameters::wiperSwitchPos: 1 slow, 2 and up fast): seconds of a sweep there and back
+// wiper switch (physics::Vehicle::wiperSwitchPos: 1 slow, 2 and up fast): seconds of a sweep there and back
 double constexpr VIRTUAL_SLOW{2.4};
 double constexpr VIRTUAL_FAST{1.2};
 
@@ -417,7 +418,7 @@ void lay_blade(glass_plane const &Plane, std::vector<bool> const &On, glm::vec2 
 bool cab_windows_heated()
 {
 	auto const *vehicle{simulation::Train != nullptr ? simulation::Train->Dynamic() : nullptr};
-	return (vehicle == nullptr) || vehicle->MoverParameters->windows_heated();
+	return (vehicle == nullptr) || vehicle->physics->windows_heated();
 }
 
 float glass_precipitation()
@@ -851,7 +852,7 @@ void windscreen_water::update(double const Seconds)
 	// the blades of the wipers of the vehicle, as the glasses read them (the channels of the mask follow the wipers of the cab
 	// the vehicle is driven from)
 	glm::vec4 blades{-1.f};
-	if (auto const cabactive{vehicle->MoverParameters->CabActive}; cabactive != 0)
+	if (auto const cabactive{vehicle->physics->CabActive}; cabactive != 0)
 	{
 		auto const count{static_cast<int>(vehicle->dWiperPos.size())};
 		for (int i = 0; i < 4; ++i)
@@ -864,7 +865,7 @@ void windscreen_water::update(double const Seconds)
 		}
 		if ((count == 0) && m_virtualwipers)
 		{
-			auto const position{virtual_wipers(*vehicle->MoverParameters, Seconds)};
+			auto const position{virtual_wipers(*vehicle->physics, Seconds)};
 			for (std::size_t i = 0; i < m_virtualblades; ++i)
 				blades[static_cast<glm::length_t>(i)] = position;
 		}
@@ -873,7 +874,7 @@ void windscreen_water::update(double const Seconds)
 	auto const toworld{glm::dmat3{vehicle->mMatrix}};
 	auto const tomodel{glm::inverse(toworld)};
 	auto const up{glm::normalize(glm::vec3{tomodel * glm::dvec3{0.0, 1.0, 0.0}})};
-	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - vehicle->VectorFront() * vehicle->MoverParameters->V)}};
+	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - vehicle->VectorFront() * vehicle->physics->V)}};
 	auto const heavy{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
 	auto const snow{Global.Weather == "snow:"};
 	auto const fall{snow ? SNOW_FALL : RAIN_FALL};
@@ -949,7 +950,7 @@ void windscreen_water::update(double const Seconds)
 	block.blades_before = glm::vec4{
 	    m_bladesbefore.x < 0.f ? blades.x : m_bladesbefore.x, m_bladesbefore.y < 0.f ? blades.y : m_bladesbefore.y, m_bladesbefore.z < 0.f ? blades.z : m_bladesbefore.z, m_bladesbefore.w < 0.f ? blades.w : m_bladesbefore.w};
 	// w: 1 when the glasses aren't heated, the flakes on them melting only in the air
-	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, vehicle->MoverParameters->windows_heated() ? 0.f : 1.f};
+	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, vehicle->physics->windows_heated() ? 0.f : 1.f};
 	block.counts = glm::uvec4{m_step * 2654435761u, most, 0u, 0u};
 	m_bladesbefore = blades;
 	gpu_step(block, most);
@@ -971,10 +972,10 @@ void windscreen_water::dress_outside(TModel3d &Model)
 		WriteLog("windscreen water: " + std::to_string(glasses.size()) + " windscreens of the vehicle seen from outside found by their shape");
 }
 
-float windscreen_water::virtual_wipers(TMoverParameters const &Mover, double const Seconds)
+float windscreen_water::virtual_wipers(physics::Vehicle const &Mover, double const Seconds)
 {
 	// a sweep there and back runs on; switched off, the blades finish it and rest
-	auto const running{(Mover.wiperSwitchPos > 0) && Mover.Battery};
+	auto const running{(Mover.wiperSwitchPos > 0) && Mover.lowVoltage.batteryOn};
 	if (running || (m_wiperphase > 0.0))
 	{
 		m_wiperphase += std::max(Seconds, 0.0) / (Mover.wiperSwitchPos >= 2 ? VIRTUAL_FAST : VIRTUAL_SLOW);
