@@ -182,7 +182,9 @@ float snow_coverage(vec3 world, vec3 worldnormal, out float depth, out float exp
 		depthsum += cell.y * w;
 		exposuresum += (kind - istracked * SNOW_TRACKED) * w;
 		trackedsum += istracked * w;
-		heatedsum += isheated * w;
+		// the meltwater of the heaters wets what lies low there (the ground, the sleepers, the rails), not what stands over it: a
+		// vehicle going over the switch, a pole, a roof were dark and glossy as wet ground
+		heatedsum += isheated * (1.0 - smoothstep(0.3, 0.8, height - cell.x)) * w;
 		weightsum += w;
 	}
 	cover /= max(weightsum, 1e-4);
