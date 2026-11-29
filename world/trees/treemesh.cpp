@@ -12,6 +12,7 @@ http://mozilla.org/MPL/2.0/.
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <span>
 
@@ -31,39 +32,40 @@ constexpr float bark_tile{0.6f}; // metres of bark one repeat of its texture cov
 // what a level of detail keeps
 struct detail
 {
-	float thinnest{0.f}; // branches thinner than this have no bark
-	int sides_most{14};
-	float leaf_share{1.f}; // of the leaves of the full tree
-	float leaf_scale{1.f}; // and how much larger they are for it
+	float thinnest{0.f}; // metres: branches thinner than this have no bark
+	float thinnest_share{0.f}; // nor those thinner than this share of the trunk
+	int sides_most{10};
+	int stride{1}; // every how many points of a branch its tube goes through
+	float leaf_share{1.f}; // of the leaf budget of the species
+	bool clumps{false}; // the leaves drawn as clumps of foliage facing out of the crown, rather than one by one
+	float fuller{1.f}; // the leaves larger than the area they stand for: fewer, larger pieces overlap more and leave more gaps
 };
 
-detail detail_of(int const Level, float const Share)
+detail detail_of(int const Level, float const Share, bool const Bare)
 {
-	// each level further off keeps the thicker branches only, with fewer sides, and fewer leaves made larger to fill the crown as
-	// much: 0 everything, 1 the twigs left out, 2 the main limbs and clumps of leaves, 3 the trunk, the biggest limbs and a few
-	// big clumps, for the far distance
+	// the triangles go where they are seen: the nearest level has the leaves one by one, each two triangles a side, and the levels
+	// further off fewer and larger clumps, the leaf area kept, so the crown stays as full from any distance. the bark loses its thin
+	// branches, its sides and its rings
 	constexpr std::array<detail, levels> table{
-	    detail{0.f, 14, 1.f, 1.f},
-	    detail{0.05f, 4, 0.05f, 3.5f},
-	    detail{0.1f, 3, 0.01f, 8.f},
-	    detail{0.25f, 3, 0.002f, 16.f},
+	    detail{0.007f, 0.f, 9, 2, 0.5f, false, 1.3f},
+	    detail{0.02f, 0.08f, 5, 3, 0.14f, true, 1.45f},
+	    detail{0.05f, 0.25f, 4, 4, 0.03f, true, 1.7f},
+	    detail{0.1f, 0.5f, 3, 6, 0.008f, true, 2.f},
 	};
 	auto made{table[static_cast<std::size_t>(std::clamp(Level, 0, levels - 1))]};
 	// a lighter tree: fewer leaves, larger, and the thinnest twigs without bark
 	auto const share{std::clamp(Share, 0.05f, 1.f)};
 	made.leaf_share *= share;
-	made.leaf_scale *= std::min(2.2f, 1.f / std::sqrt(share));
 	if (share < 1.f)
-	{
 		made.thinnest = std::max(made.thinnest, 0.004f + 0.01f * (1.f - share));
-		if (Level <= 0)
-			made.sides_most = std::min(made.sides_most, 10);
-	}
+	// in leaf the twigs are hidden by the leaves; a bare tree shows them, down to the thinnest the nearest level draws
+	if (Bare)
+		made.thinnest = Level <= 0 ? 0.002f : made.thinnest * 0.5f;
 	return made;
 }
 
-// the outline of a leaf: its width at points along it, the length being 1, from the stalk to the tip. the triangles go between the
-// points, so lobes and notches are only a matter of the widths
+// the outline of a leaf: its width at points along it, the length being 1, from the stalk to the tip; a leaf is drawn as a diamond
+// with its sides where the outline is widest
 struct outline_point
 {
 	float along;
@@ -98,6 +100,13 @@ std::span<outline_point const> outline_of(foliage const Leaves)
 	}
 }
 
+// where along a leaf it's widest, and how wide: the folded diamond a leaf is drawn as has its sides there
+outline_point widest_of(foliage const Leaves)
+{
+	auto const shape{outline_of(Leaves)};
+	return *std::ranges::max_element(shape, {}, &outline_point::half_width);
+}
+
 bool needles(foliage const Leaves)
 {
 	return Leaves == foliage::needle_tuft || Leaves == foliage::needle_brush || Leaves == foliage::needle_flat;
@@ -113,14 +122,16 @@ struct leaf
 	float size{0.1f};
 	float rank{0.f};
 	float phase{0.f};
+	float shade{1.f}; // 0 deep in the crown .. 1 on its outside
+	glm::vec3 outward{0.f, 1.f, 0.f}; // out of the crown, which the light of the leaf follows
 	std::uint8_t bone{0};
 };
 
 class builder
 {
   public:
-	builder(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share)
-	    : m_skeleton{Skeleton}, m_species{Species}, m_detail{detail_of(Level, Share)}, m_random{Tree.seed ^ hash_text(Species.id) ^ 0x6d657368ULL}
+	builder(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share, bool const Bare)
+	    : m_skeleton{Skeleton}, m_species{Species}, m_detail{detail_of(Level, Share, Bare)}, m_bare{Bare}, m_random{Tree.seed ^ hash_text(Species.id) ^ 0x6d657368ULL}
 	{
 		m_mesh.level = Level;
 		children();
@@ -129,7 +140,10 @@ class builder
 	tree_mesh build()
 	{
 		make_bark();
-		make_leaves();
+		if (false == m_bare)
+			make_leaves();
+		else if (m_detail.clumps)
+			make_twig_haze();
 		make_flowers_and_fruits();
 		std::erase_if(m_mesh.parts, [](mesh_part const &Part) { return Part.indices.empty(); });
 		return std::move(m_mesh);
@@ -193,9 +207,14 @@ class builder
 			// the foot widens into the roots, and goes a little under the ground
 			points.push_back({first.position - up * 0.3f, first.radius * 1.35f, static_cast<std::uint8_t>(first.bone)});
 		}
-		for (auto const index : Branch.nodes)
+		// further off a tube goes through every few points of its branch only, its end always
+		// a twig bends little over its length, so it goes through every other point even near
+		auto const stride{static_cast<std::size_t>(std::max(first.radius < 0.02f ? 3 : 1, m_detail.stride))};
+		for (std::size_t step = 0; step < Branch.nodes.size(); ++step)
 		{
-			auto const &point{m_skeleton.nodes[index]};
+			if ((step % stride != 0) && (step + 1 != Branch.nodes.size()))
+				continue;
+			auto const &point{m_skeleton.nodes[Branch.nodes[step]]};
 			points.push_back({point.position, point.radius, static_cast<std::uint8_t>(point.bone)});
 		}
 		if (Branch.attached < 0 && points.size() > 2)
@@ -206,16 +225,21 @@ class builder
 	void make_bark()
 	{
 		auto &bark{part_of(part::bark, false)};
+		auto trunk{0.f};
+		for (auto const &branch : m_skeleton.chains)
+			if (branch.order == 0)
+				trunk = std::max(trunk, m_skeleton.nodes[branch.nodes.front()].radius);
+		auto const thinnest{std::max(m_detail.thinnest, m_detail.thinnest_share * trunk)};
 		for (std::size_t index = 0; index < m_skeleton.chains.size(); ++index)
 		{
 			auto const &branch{m_skeleton.chains[index]};
 			auto const radius{m_skeleton.nodes[branch.nodes.front()].radius};
-			if (branch.order > 0 && radius < m_detail.thinnest)
+			if (branch.order > 0 && radius < thinnest)
 				continue;
 			auto const points{points_of(branch)};
 			if (points.size() < 2)
 				continue;
-			auto const sides{std::clamp(static_cast<int>(3.f + radius * 90.f), 3, m_detail.sides_most)};
+			auto const sides{std::clamp(static_cast<int>(3.f + radius * 60.f), 3, m_detail.sides_most)};
 			tube(bark, points, sides, branch.order, static_cast<float>(index % 97U) / 97.f);
 		}
 	}
@@ -293,6 +317,33 @@ class builder
 		return Point.parent >= 0 && false == Point.dead && Point.order >= 1 && Point.radius <= m_species.twig_radius;
 	}
 
+	// the box round the places the leaves grow at: the crown, which the leaves are lit and shaded by as a whole
+	struct crown
+	{
+		glm::vec3 centre{0.f};
+		glm::vec3 half{1.f};
+	};
+
+	crown crown_of() const
+	{
+		auto const &points{m_skeleton.nodes};
+		glm::vec3 low{std::numeric_limits<float>::max()};
+		glm::vec3 high{std::numeric_limits<float>::lowest()};
+		for (auto const &point : points)
+		{
+			if (false == leafy(point))
+				continue;
+			low = glm::min(low, point.position);
+			high = glm::max(high, point.position);
+		}
+		crown made;
+		if (low.x > high.x)
+			return made;
+		made.centre = (low + high) * 0.5f;
+		made.half = glm::max((high - low) * 0.5f, glm::vec3{0.3f});
+		return made;
+	}
+
 	std::vector<leaf> place_leaves()
 	{
 		auto random{m_random.fork(0x1eafU)};
@@ -301,10 +352,16 @@ class builder
 		for (auto const &point : points)
 			if (leafy(point))
 				expected += glm::distance(point.position, points[point.parent].position) * m_species.leaf_density;
-		auto const budget{std::max(1.f, m_species.leaf_budget * m_detail.leaf_share)};
+		// as many leaves as the level has room for; fewer are larger by as much as keeps the area of the leaves, so the crown is as
+		// full from near and far
+		// a tuft of pine is four triangles, a leaf or a spray of needles two: the pines carry fewer of them
+		auto const tufts{m_species.leaves == foliage::needle_tuft && false == m_detail.clumps ? 0.6f : 1.f};
+		auto const budget{std::max(1.f, m_species.leaf_budget * m_detail.leaf_share * tufts)};
 		auto const keep{std::min(1.f, budget / std::max(1.f, expected))};
-		// fewer leaves are larger, so the crown stays as full
-		auto const enlarge{std::clamp(std::sqrt(std::max(1.f, expected * m_detail.leaf_share) / budget), 1.f, 2.4f) * m_detail.leaf_scale};
+		// a crown seen from a distance has to look as full as near, where the leaves overlap less than clumps of them do: the clumps
+		// are larger still, and the leaves of the nearest level a little larger than life, for the few the budget has room for
+		auto const enlarge{std::min(16.f, std::sqrt(1.f / keep)) * m_detail.fuller};
+		auto const box{crown_of()};
 		std::vector<leaf> leaves;
 		auto turn{0.f};
 		for (auto const &point : points)
@@ -319,12 +376,25 @@ class builder
 				turn += golden_angle;
 				if (false == random.chance(keep))
 					continue;
-				leaves.push_back(leaf_at(parent.position + span * random.unit(), unit(span), turn, static_cast<std::uint8_t>(point.bone), enlarge, random));
+				auto made{leaf_at(parent.position + span * random.unit(), unit(span), turn, static_cast<std::uint8_t>(point.bone), enlarge, random)};
+				light(made, box);
+				leaves.push_back(made);
 			}
 		}
 		// in the order they come and go: the renderer draws as many of the first ones as the season has
 		std::ranges::stable_sort(leaves, {}, &leaf::rank);
 		return leaves;
+	}
+
+	// how a leaf is lit as a part of the crown: its normal out of the crown, and darker the deeper in it and the lower it is, where
+	// the other leaves keep the sky from it
+	static void light(leaf &Leaf, crown const &Box)
+	{
+		auto const inside{(Leaf.base - Box.centre) / Box.half};
+		auto const depth{glm::length(inside)};
+		Leaf.outward = unit(inside / Box.half, up);
+		auto const height{std::clamp(inside.y * 0.5f + 0.5f, 0.f, 1.f)};
+		Leaf.shade = std::clamp(0.75f * std::min(depth, 1.f) + 0.25f * height, 0.f, 1.f);
 	}
 
 	leaf leaf_at(glm::vec3 const &Base, glm::vec3 const &Twig, float const Turn, std::uint8_t const Bone, float const Enlarge, random &Random) const
@@ -342,8 +412,9 @@ class builder
 		else
 		{
 			made.along = unit(Twig * 0.45f + radial * 0.85f - up * 0.25f + Random.direction() * 0.25f);
-			// the upper side towards the sky, as much as the leaf lets it
-			auto const face{up + Random.direction() * 0.35f};
+			// the upper side towards the sky and out of the crown, every way more than a little: leaves lying flat are edges seen from
+			// the side, which is how a train sees a tree
+			auto const face{up * 0.6f + radial * 0.5f + Random.direction() * 0.6f};
 			made.face = unit(face - made.along * glm::dot(face, made.along), radial);
 		}
 		made.size = m_species.leaf_size * Enlarge * Random.range(0.75f, 1.25f);
@@ -357,18 +428,24 @@ class builder
 	{
 		auto const leaves{place_leaves()};
 		auto &part{part_of(part::leaves, true)};
+		part.lit_as_crown = true;
 		for (auto const &placed : leaves)
 		{
+			if (m_detail.clumps)
+			{
+				clump(part, placed);
+				continue;
+			}
 			switch (m_species.leaves)
 			{
 			case foliage::needle_tuft:
 				needle_tuft(part, placed);
 				break;
 			case foliage::needle_brush:
-				needle_comb(part, placed, 6, false);
+				needle_spray(part, placed, false);
 				break;
 			case foliage::needle_flat:
-				needle_comb(part, placed, 6, true);
+				needle_spray(part, placed, true);
 				break;
 			default:
 				leaf_blade(part, placed);
@@ -377,94 +454,146 @@ class builder
 		}
 	}
 
+	// the normal a leaf is lit by: mostly out of the crown, a little its own, so the crown is lit as one body and still shimmers
+	static glm::vec3 lit_normal(leaf const &Leaf, glm::vec3 const &Own)
+	{
+		return unit(Leaf.outward * 0.7f + Own * 0.3f, Leaf.outward);
+	}
+
 	static vertex leaf_vertex(leaf const &Leaf, glm::vec3 const &Position, glm::vec3 const &Normal, glm::vec2 const &Uv, glm::vec3 const &Tangent)
 	{
 		vertex made;
 		made.position = Position;
-		made.normal = Normal;
+		made.normal = lit_normal(Leaf, Normal);
 		made.uv = Uv;
 		made.tangent = glm::vec4{Tangent, 1.f};
 		made.bone = Leaf.bone;
 		made.phase = Leaf.phase;
 		made.flex = 1.f;
 		made.rank = Leaf.rank;
+		made.shade = Leaf.shade;
 		return made;
 	}
 
-	// a leaf: a strip of triangles between the points of its outline, folded along the midrib and curled a little
+	// the texture holds four leaves in four shades of the season, two by two; a leaf takes the one of its rank
+	static glm::vec2 atlas_uv(leaf const &Leaf, glm::vec2 const &Uv)
+	{
+		auto const cell{std::min(3, static_cast<int>(Leaf.rank * 4.f))};
+		return glm::vec2{static_cast<float>(cell % 2), static_cast<float>(cell / 2)} * 0.5f + glm::clamp(Uv, 0.02f, 0.98f) * 0.5f;
+	}
+
+	static glm::vec2 clump_uv(leaf const &Leaf, glm::vec2 const &Uv, bool const Atlas)
+	{
+		return Atlas ? atlas_uv(Leaf, Uv) : Uv;
+	}
+
+	// a leaf: a diamond of two triangles folded along its midrib, its sides where the outline of the species is widest. the texture
+	// gives it the rest; it's a few pixels wide anywhere but at arm's length
 	void leaf_blade(mesh_part &Part, leaf const &Leaf) const
 	{
-		auto const shape{outline_of(m_species.leaves)};
+		auto const widest{widest_of(m_species.leaves)};
 		auto const side{glm::cross(Leaf.along, Leaf.face)};
-		constexpr float fold{0.18f};
-		constexpr float curl{0.12f};
-		auto const stalk{Leaf.base + Leaf.along * (Leaf.size * 0.12f)};
-		auto const left_normal{unit(Leaf.face + side * fold)};
-		auto const right_normal{unit(Leaf.face - side * fold)};
-		std::uint32_t previous_left{0};
-		std::uint32_t previous_right{0};
-		for (std::size_t index = 0; index < shape.size(); ++index)
+		constexpr float fold{0.2f};
+		constexpr float curl{0.1f};
+		auto const stalk{Leaf.base + Leaf.along * (Leaf.size * 0.1f)};
+		auto const width{widest.half_width * Leaf.size};
+		auto const middle{stalk + Leaf.along * (widest.along * Leaf.size) + Leaf.face * (fold * width)};
+		auto const tip{stalk + Leaf.along * Leaf.size - Leaf.face * (curl * Leaf.size)};
+		auto const a{add(Part, leaf_vertex(Leaf, stalk, Leaf.face, atlas_uv(Leaf, {0.5f, 0.f}), side))};
+		auto const b{add(Part, leaf_vertex(Leaf, middle + side * width, unit(Leaf.face - side * fold), atlas_uv(Leaf, {0.5f + widest.half_width, widest.along}), side))};
+		auto const c{add(Part, leaf_vertex(Leaf, tip, Leaf.face, atlas_uv(Leaf, {0.5f, 1.f}), side))};
+		auto const d{add(Part, leaf_vertex(Leaf, middle - side * width, unit(Leaf.face + side * fold), atlas_uv(Leaf, {0.5f - widest.half_width, widest.along}), side))};
+		triangle(Part, a, b, c);
+		triangle(Part, a, c, d);
+	}
+
+	// a clump of foliage for the distance: a broad diamond about the place of the leaf, facing out of the crown, which the texture of
+	// the leaves covers as a mottle
+	// a bare crown from afar: its thin twigs, left out of the bark there, as clumps where the leaves would be, smaller and in the
+	// colour of the twigs, so the crown is a haze rather than a few sticks
+	void make_twig_haze()
+	{
+		auto leaves{place_leaves()};
+		auto &part{part_of(part::twigs, true)};
+		part.lit_as_crown = true;
+		for (auto &placed : leaves)
 		{
-			auto const &point{shape[index]};
-			auto const centre{stalk + Leaf.along * (point.along * Leaf.size) + Leaf.face * (curl * point.along * point.along * Leaf.size * -1.f)};
-			auto const width{point.half_width * Leaf.size};
-			auto const rise{Leaf.face * (fold * width)};
-			auto const left{add(Part, leaf_vertex(Leaf, centre - side * width + rise, left_normal, {0.5f - point.half_width, point.along}, side))};
-			auto const right{add(Part, leaf_vertex(Leaf, centre + side * width + rise, right_normal, {0.5f + point.half_width, point.along}, side))};
-			if (index > 0)
-			{
-				triangle(Part, previous_left, previous_right, right);
-				triangle(Part, previous_left, right, left);
-			}
-			previous_left = left;
-			previous_right = right;
+			placed.size *= 0.6f;
+			clump(part, placed, false);
 		}
 	}
 
-	// a needle: a long, thin triangle from its foot on the twig to its point
-	static void needle(mesh_part &Part, leaf const &Leaf, glm::vec3 const &Foot, glm::vec3 const &Direction, float const Length)
+	void clump(mesh_part &Part, leaf const &Leaf, bool const Atlas = true) const
 	{
-		auto const width{std::max(0.0012f, Length * 0.04f)};
-		auto const side{square_to(Direction)};
-		auto const normal{unit(glm::cross(side, Direction))};
-		auto const a{add(Part, leaf_vertex(Leaf, Foot - side * width, normal, {0.f, 0.f}, side))};
-		auto const b{add(Part, leaf_vertex(Leaf, Foot + side * width, normal, {1.f, 0.f}, side))};
-		auto const c{add(Part, leaf_vertex(Leaf, Foot + Direction * Length, normal, {0.5f, 1.f}, side))};
+		auto const face{unit(Leaf.outward * 0.7f + up * 0.3f + Leaf.face * 0.3f, up)};
+		auto const along{unit(Leaf.along - face * glm::dot(Leaf.along, face), square_to(face))};
+		auto const side{glm::cross(along, face)};
+		// as large as what it stands for: a leaf, a spray of needles along a shoot, or the two crossed sprays of a tuft of pine
+		auto const half{Leaf.size * clump_half()};
+		auto const width{half * 0.8f};
+		// the texture of a whole leaf, slanted, so the midrib doesn't run along the clump
+		auto const a{add(Part, leaf_vertex(Leaf, Leaf.base - along * half, face, clump_uv(Leaf, {0.3f, 0.12f}, Atlas), side))};
+		auto const b{add(Part, leaf_vertex(Leaf, Leaf.base + side * width + face * (half * 0.15f), face, clump_uv(Leaf, {0.82f, 0.5f}, Atlas), side))};
+		auto const c{add(Part, leaf_vertex(Leaf, Leaf.base + along * half, face, clump_uv(Leaf, {0.7f, 0.88f}, Atlas), side))};
+		auto const d{add(Part, leaf_vertex(Leaf, Leaf.base - side * width + face * (half * 0.15f), face, clump_uv(Leaf, {0.18f, 0.5f}, Atlas), side))};
 		triangle(Part, a, b, c);
+		triangle(Part, a, c, d);
 	}
 
-	// pine: a tuft of long needles round the shoot, open forwards
+	// a diamond of two triangles from Foot along Along, Width across at its widest, facing Face: the shape a spray of needles is
+	// drawn as, the texture giving it the needles
+	void diamond(mesh_part &Part, leaf const &Leaf, glm::vec3 const &Foot, glm::vec3 const &Along, glm::vec3 const &Face, float const Length, float const Width) const
+	{
+		auto const side{unit(glm::cross(Along, Face), square_to(Along))};
+		auto const middle{Foot + Along * (Length * 0.45f)};
+		auto const a{add(Part, leaf_vertex(Leaf, Foot, Face, atlas_uv(Leaf, {0.5f, 0.f}), side))};
+		auto const b{add(Part, leaf_vertex(Leaf, middle + side * (Width * 0.5f), Face, atlas_uv(Leaf, {1.f, 0.45f}), side))};
+		auto const c{add(Part, leaf_vertex(Leaf, Foot + Along * Length, Face, atlas_uv(Leaf, {0.5f, 1.f}), side))};
+		auto const d{add(Part, leaf_vertex(Leaf, middle - side * (Width * 0.5f), Face, atlas_uv(Leaf, {0.f, 0.45f}), side))};
+		triangle(Part, a, b, c);
+		triangle(Part, a, c, d);
+	}
+
+	// pine: a tuft of long needles round the end of a shoot, two sprays across each other, open forwards
 	void needle_tuft(mesh_part &Part, leaf const &Leaf) const
 	{
-		constexpr int count{8};
-		auto const across{square_to(Leaf.twig)};
-		for (int index = 0; index < count; ++index)
+		auto const across{turned(square_to(Leaf.twig), Leaf.twig, Leaf.phase * two_pi)};
+		auto const along{unit(Leaf.twig * 0.8f + up * 0.2f, Leaf.twig)};
+		diamond(Part, Leaf, Leaf.base, along, across, Leaf.size, Leaf.size * 0.9f);
+		diamond(Part, Leaf, Leaf.base, along, unit(glm::cross(along, across), across), Leaf.size, Leaf.size * 0.9f);
+	}
+
+	// how much longer than the size of a leaf the piece drawn for it is: a spray is a piece of a shoot with its needles
+	float spray_length() const
+	{
+		return (m_species.leaves == foliage::needle_brush || m_species.leaves == foliage::needle_flat) ? 4.f : 1.f;
+	}
+
+	// half the length of a clump for one leaf, in its sizes: of the area the piece drawn near has
+	float clump_half() const
+	{
+		switch (m_species.leaves)
 		{
-			auto const radial{turned(across, Leaf.twig, two_pi * static_cast<float>(index) / static_cast<float>(count) + Leaf.phase * two_pi)};
-			auto const direction{unit(Leaf.twig * 0.75f + radial * 0.66f - up * 0.1f)};
-			needle(Part, Leaf, Leaf.base, direction, Leaf.size);
+		case foliage::needle_brush:
+		case foliage::needle_flat:
+			return 1.5f;
+		case foliage::needle_tuft:
+			return 0.75f;
+		default:
+			// a leaf is a diamond its length long and twice its widest half width across; the clump, 1.6 times the square of its
+			// half length, covers as much
+			return std::sqrt(widest_of(m_species.leaves).half_width / 1.6f);
 		}
 	}
 
-	// the turn of a needle of a comb round the shoot: to either side for a flat spray, all round otherwise
-	static float comb_turn(int const Index, int const Count, bool const Flat, float const Phase)
+	// spruce, fir and yew: a spray of short needles along a piece of the shoot, hanging a little; fir and yew flat to the sides, spruce
+	// all round, so its face turns round the shoot
+	void needle_spray(mesh_part &Part, leaf const &Leaf, bool const Flat) const
 	{
-		if (Flat)
-			return Index % 2 == 0 ? 0.f : std::numbers::pi_v<float>;
-		return two_pi * (static_cast<float>(Index) / static_cast<float>(Count) + Phase);
-	}
-
-	// spruce: needles all round a short piece of the shoot; fir and yew: only to the sides, in a flat spray
-	void needle_comb(mesh_part &Part, leaf const &Leaf, int const Count, bool const Flat) const
-	{
-		auto const across{Flat ? unit(glm::cross(Leaf.twig, up), square_to(Leaf.twig)) : square_to(Leaf.twig)};
-		for (int index = 0; index < Count; ++index)
-		{
-			auto const turn{comb_turn(index, Count, Flat, Leaf.phase)};
-			auto const radial{turned(across, Leaf.twig, turn)};
-			auto const foot{Leaf.base + Leaf.twig * (Leaf.size * 0.5f * static_cast<float>(index) / static_cast<float>(Count))};
-			needle(Part, Leaf, foot, unit(radial + Leaf.twig * 0.55f), Leaf.size);
-		}
+		auto const length{Leaf.size * spray_length()};
+		auto const along{unit(Leaf.twig - up * 0.25f, Leaf.twig)};
+		auto const face{Flat ? unit(up - along * glm::dot(up, along), Leaf.face) : Leaf.face};
+		diamond(Part, Leaf, Leaf.base - along * (length * 0.3f), along, face, length, length * (Flat ? 0.55f : 0.45f));
 	}
 
 	// --- flowers and fruits, at the ends of the twigs
@@ -484,7 +613,9 @@ class builder
 			return;
 		auto random{m_random.fork(0xf10eU)};
 		auto const ends{tips()};
-		auto const share{m_detail.leaf_share};
+		// the nearest level carries half the leaf budget; the flowers and the fruits go with it, fewer and larger further off
+		auto const share{std::min(1.f, m_detail.leaf_share * 2.f)};
+		auto const scale{std::min(4.f, std::sqrt(1.f / share))};
 		if (m_species.flower_size > 0.f)
 		{
 			auto &flowers{part_of(part::flowers, true)};
@@ -492,7 +623,7 @@ class builder
 			for (auto const index : ends)
 				for (int flower = 0; flower < 3; ++flower)
 					if (random.chance(keep))
-						blossom(flowers, index, m_species.flower_size * m_detail.leaf_scale, random);
+						blossom(flowers, index, m_species.flower_size * scale, random);
 		}
 		if (m_species.fruit_size > 0.f)
 		{
@@ -500,7 +631,7 @@ class builder
 			auto const keep{std::min(1.f, 700.f * share / std::max(1.f, static_cast<float>(ends.size())))};
 			for (auto const index : ends)
 				if (random.chance(keep))
-					fruit(fruits, index, m_species.fruit_size * std::sqrt(m_detail.leaf_scale), random);
+					fruit(fruits, index, m_species.fruit_size * std::sqrt(scale), random);
 		}
 	}
 
@@ -555,6 +686,7 @@ class builder
 	skeleton const &m_skeleton;
 	species const &m_species;
 	detail m_detail;
+	bool m_bare{false};
 	random m_random;
 	tree_mesh m_mesh;
 	std::vector<int> m_children;
@@ -576,9 +708,9 @@ mesh_part const *tree_mesh::find(part const Kind) const
 	return found == parts.end() ? nullptr : &*found;
 }
 
-tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share)
+tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int const Level, float const Share, bool const Bare)
 {
-	return builder{Skeleton, Species, Tree, Level, Share}.build();
+	return builder{Skeleton, Species, Tree, Level, Share, Bare}.build();
 }
 
 } // namespace trees

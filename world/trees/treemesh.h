@@ -10,9 +10,10 @@ http://mozilla.org/MPL/2.0/.
 #pragma once
 
 // the geometry of a tree made from its skeleton, at one level of detail: the bark of the branches as tubes, the leaves and the
-// needles as real triangles with their own outline (there's no alpha anywhere), the flowers and the fruits. every vertex knows its
-// bone for the wind; the triangles of the leaves are in the order of their rank, so the renderer drops the leaves of the autumn
-// one by one by drawing fewer of them. engine-free
+// sprays of needles as folded diamonds of two triangles near and as clumps further off (there's no alpha anywhere, the textures
+// give them their look), the flowers and the fruits. the foliage is lit out of the crown and shaded by its depth in it. every
+// vertex knows its bone for the wind; the triangles of the leaves are in the order of their rank, so the renderer drops the leaves
+// of the autumn one by one by drawing fewer of them. engine-free
 
 #include <array>
 #include <cstdint>
@@ -31,6 +32,7 @@ enum class part
 	leaves, // and the needles
 	flowers,
 	fruits,
+	twigs, // of a bare tree from afar: clumps in the colour of the twigs, where the twigs are too thin to be drawn one by one
 };
 
 struct vertex
@@ -43,12 +45,14 @@ struct vertex
 	float phase{0.f}; // 0..1, where the flutter of this leaf or twig is in its cycle
 	float flex{0.f}; // 0..1, how much it flutters
 	float rank{0.f}; // 0..1, the order in which the leaves come and go
+	float shade{1.f}; // 0..1, how much light reaches a leaf: 0 deep in the crown and under it, 1 on its outside
 };
 
 struct mesh_part
 {
 	part kind{part::bark};
 	bool two_sided{false}; // seen from both sides: leaves, petals
+	bool lit_as_crown{false}; // the normals out of the crown on both sides, so the foliage is lit as one body
 	std::vector<vertex> vertices;
 	std::vector<std::uint32_t> indices; // triangles
 };
@@ -62,11 +66,12 @@ struct tree_mesh
 	mesh_part const *find(part Kind) const;
 };
 
-// the levels of detail: 0 everything, 1 the twigs left out, the leaves fewer and larger, 2 and 3 coarser still for the distance
+// the levels of detail: 0 everything, the leaves one by one; 1 to 3 the thinner branches left out and the leaves as fewer, larger
+// clumps, the area of the leaves kept, so a crown is as full from any distance
 int constexpr levels{4};
 
 // Share: of the leaves of the full tree, 1 for the full tree; under 1 the leaves are fewer and larger and the thinnest twigs have
-// no bark, for trees planted by the thousand
-tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int Level, float Share = 1.f);
+// no bark, for trees planted by the thousand. Bare: the tree is drawn without its leaves, so its twigs show
+tree_mesh build_mesh(skeleton const &Skeleton, species const &Species, instance const &Tree, int Level, float Share = 1.f, bool Bare = false);
 
 } // namespace trees

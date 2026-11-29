@@ -177,9 +177,9 @@ std::string_view season_name(season const Season)
 	}
 }
 
-std::string made_folder(season const Season, float const Share, bool const Trackside)
+std::string made_folder(season const Season, float const Share)
 {
-	return std::format("{}{}_{}_g{}{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f), generator_version, Trackside ? "_t" : "");
+	return std::format("{}{}_{}_g{}/", pool_folder, season_name(Season), static_cast<int>(std::clamp(Share, 0.05f, 1.f) * 100.f + 0.5f), generator_version);
 }
 
 std::optional<species> species_named(std::string_view const Id, std::string_view const Profiles)
@@ -199,7 +199,7 @@ std::optional<species> species_named(std::string_view const Id, std::string_view
 	return builtin_species(Id);
 }
 
-bool write_variant(variant const &Variant, season const Season, float const Share, std::string_view const Profiles, std::string const &Path, std::string &Error, bool const Trackside)
+bool write_variant(variant const &Variant, season const Season, float const Share, std::string_view const Profiles, std::string const &Path, std::string &Error)
 {
 	auto const profile{species_named(Variant.species, Profiles)};
 	if (false == profile.has_value())
@@ -213,7 +213,7 @@ bool write_variant(variant const &Variant, season const Season, float const Shar
 	auto const bare{look_of(*profile, Season).leaves <= 0.f};
 	std::vector<tree_mesh> meshes;
 	for (int level = 0; level < levels; ++level)
-		meshes.push_back(build_mesh(skeleton, *profile, tree, level, bare ? 1.f : Share));
+		meshes.push_back(build_mesh(skeleton, *profile, tree, level, bare ? 1.f : Share, bare));
 	std::error_code made;
 	std::filesystem::create_directories(std::filesystem::path{Path}.parent_path(), made);
 	// the textures of the species beside the model, the first time a model of it is made in the folder
@@ -231,12 +231,9 @@ bool write_variant(variant const &Variant, season const Season, float const Shar
 		export_settings settings;
 		settings.time = Season;
 		settings.textured = true;
-		// the levels changing as a tree gets smaller on the screen, the far one as far as a tree can be told from the others; a
-		// scenery's own range of the node limits it more
-		settings.distances = {40.f, 150.f, 500.f, 1500.f};
-		if (Trackside)
-			for (auto &distance : settings.distances)
-				distance *= trackside_reach;
+		// the levels changing as the leaves of a tree get smaller on the screen: one by one till a leaf is a few pixels, clumps beyond,
+		// the far one as far as a tree can be told from the others; a scenery's own range of the node limits it more
+		settings.distances = {40.f, 150.f, 500.f, 1800.f};
 		write_t3d(out, meshes, *profile, settings);
 		if (false == out.good())
 		{

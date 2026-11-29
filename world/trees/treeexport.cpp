@@ -11,6 +11,7 @@ http://mozilla.org/MPL/2.0/.
 #include "world/trees/treetexture.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -59,6 +60,22 @@ glm::ivec3 twig_colour(species const &Species)
 	return mix(Species.bark, glm::ivec3{78, 70, 62}, 0.6f);
 }
 
+// the leaves are drawn in three shades, deep in the crown to its outside: the light the other leaves leave them
+constexpr int leaf_shades{3};
+
+int shade_of(float const Shade)
+{
+	if (Shade < 0.45f)
+		return 0;
+	return Shade < 0.72f ? 1 : 2;
+}
+
+glm::ivec3 darker(glm::ivec3 const &Colour, int const Shade)
+{
+	constexpr std::array light{0.6f, 0.8f, 1.f};
+	return glm::ivec3{glm::vec3{Colour} * light[static_cast<std::size_t>(std::clamp(Shade, 0, leaf_shades - 1))] + 0.5f};
+}
+
 struct submodel
 {
 	std::string name;
@@ -99,7 +116,9 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 		for (std::uint32_t index = 0; index < count; ++index)
 		{
 			auto back{vertices[index]};
-			back.normal = -back.normal;
+			// foliage lit as a body keeps its normal out of the crown on the back as well; anything else faces the other way
+			if (false == Part.lit_as_crown)
+				back.normal = -back.normal;
 			back.position -= vertices[index].normal * 0.0005f;
 			vertices.push_back(back);
 		}
@@ -193,15 +212,17 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 		}
 		if (auto const *leaves{level.find(part::leaves)}; leaves != nullptr && look.leaves > 0.f)
 		{
-			// three shades, by the rank of the leaves still on
-			for (int shade = 0; shade < 3; ++shade)
-			{
-				auto const low{look.leaves * static_cast<float>(shade) / 3.f};
-				auto const high{look.leaves * static_cast<float>(shade + 1) / 3.f};
-				write_part(Out, mapped(std::format("leaves{}", shade), mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f), std::format("leaves{}", shade)), *leaves,
-				           [low, high](vertex const &Vertex) { return Vertex.rank >= low && Vertex.rank < high; });
-			}
+			// three shades, by how deep in the crown the leaves are, of those the time of the year leaves on (by their rank); the
+				// colours of the season are in the texture
+				auto const leaves_on{look.leaves};
+				for (int shade = 0; shade < leaf_shades; ++shade)
+				{
+					write_part(Out, mapped(std::format("leaves{}", shade), darker(mix(look.first, look.last, 0.5f), shade), std::format("leaves{}", shade)), *leaves,
+					           [shade, leaves_on](vertex const &Vertex) { return Vertex.rank < leaves_on && shade_of(Vertex.shade) == shade; });
+				}
 		}
+		if (auto const *twigs{level.find(part::twigs)})
+			write_part(Out, mapped("twigs", twig_colour(Species), "twig"), *twigs, [](vertex const &) { return true; });
 		if (auto const *flowers{level.find(part::flowers)}; flowers != nullptr && look.flowers)
 			write_part(Out, named("flowers", Species.flower), *flowers, [](vertex const &) { return true; });
 		if (auto const *fruits{level.find(part::fruits)}; fruits != nullptr && look.fruits)
@@ -217,12 +238,12 @@ bool write_textures(species const &Species, season const Season, std::string con
 		return false;
 	if (missing("twig") && false == write("twig", bark_image(Species, twig_colour(Species), true)))
 		return false;
-	// the leaves in the three shades of the time of the year, as write_t3d() gives them
+	// the leaves in the colours of the time of the year, in the three shades of the depth in the crown write_t3d() gives them
 	auto const look{look_of(Species, Season)};
-	for (int shade = 0; shade < 3; ++shade)
+	for (int shade = 0; shade < leaf_shades; ++shade)
 	{
 		auto const part{std::format("leaves{}", shade)};
-		if (missing(part) && false == write(part, leaf_image(Species, mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f))))
+		if (missing(part) && false == write(part, leaf_atlas(Species, darker(look.first, shade), darker(look.last, shade))))
 			return false;
 	}
 	return true;

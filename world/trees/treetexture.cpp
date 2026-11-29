@@ -200,9 +200,13 @@ image leaf_image(species const &Species, glm::ivec3 const &Colour, int const Siz
 			float shade{0.9f + 0.2f * mottle};
 			if (needles)
 			{
-				// a needle: lighter along its middle, a little darker to its point
-				shade *= 1.05f - 0.25f * std::abs(at.x - 0.5f) * 2.f - 0.1f * at.y;
-				put(made, x, y, colour * shade);
+				// a spray of needles: the shoot up the middle, lighter, and the needles off it at a slant, light and dark in turn
+				auto const side{std::abs(at.x - 0.5f) * 2.f};
+				auto const slant{std::fmod(at.y * 18.f - side * 4.f + 40.f, 1.f)};
+				auto const needle{std::clamp(1.f - std::abs(slant - 0.5f) * 3.f, 0.f, 1.f)};
+				auto const shoot{std::clamp(1.f - side * 12.f, 0.f, 1.f)};
+				shade *= 0.72f + 0.42f * needle - 0.12f * side;
+				put(made, x, y, colour * shade * (1.f + 0.25f * shoot));
 				continue;
 			}
 			auto const side{std::abs(at.x - 0.5f)};
@@ -216,6 +220,32 @@ image leaf_image(species const &Species, glm::ivec3 const &Colour, int const Siz
 			auto const lighter{1.f + 0.35f * rib + 0.16f * vein};
 			auto const yellower{glm::mix(glm::vec3{1.f}, glm::vec3{1.08f, 1.1f, 0.85f}, std::max(rib, vein * 0.6f))};
 			put(made, x, y, colour * shade * lighter * yellower);
+		}
+	}
+	return made;
+}
+
+image leaf_atlas(species const &Species, glm::ivec3 const &First, glm::ivec3 const &Last, int const Cell)
+{
+	image made;
+	made.width = Cell * 2;
+	made.height = Cell * 2;
+	made.rgb.assign(static_cast<std::size_t>(made.width) * static_cast<std::size_t>(made.height) * 3u, 0);
+	glm::vec3 const first{First};
+	glm::vec3 const last{Last};
+	for (int cell = 0; cell < 4; ++cell)
+	{
+		auto const share{(static_cast<float>(cell) + 0.5f) / 4.f};
+		auto const colour{glm::ivec3{glm::mix(first, last, share) + 0.5f}};
+		auto const leaf{leaf_image(Species, colour, Cell)};
+		// the cells of the texture as it's read, v up: the first two in the bottom rows of the image
+		auto const left{(cell % 2) * Cell};
+		auto const top{(1 - cell / 2) * Cell};
+		for (int y = 0; y < Cell; ++y)
+		{
+			auto const from{leaf.rgb.begin() + static_cast<std::ptrdiff_t>(y) * Cell * 3};
+			auto const to{made.rgb.begin() + (static_cast<std::ptrdiff_t>(top + y) * made.width + left) * 3};
+			std::copy(from, from + static_cast<std::ptrdiff_t>(Cell) * 3, to);
 		}
 	}
 	return made;

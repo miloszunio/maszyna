@@ -17,6 +17,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -209,7 +210,8 @@ TEST_CASE("trees: the geometry is sound, within its budget, and the leaves come 
 		auto const skeleton{trees::grow(species, tree)};
 		auto const full{trees::build_mesh(skeleton, species, tree, 0)};
 		auto const lighter{trees::build_mesh(skeleton, species, tree, 1)};
-		CHECK(full.triangles() < 260000);
+		// the nearest level of a tall tree in leaf within what a few dozen of them by the tracks can carry
+		CHECK(full.triangles() < 70000);
 		CHECK(lighter.triangles() < full.triangles());
 		for (auto const &part : full.parts)
 		{
@@ -461,10 +463,109 @@ TEST_CASE("treegenx: the textures of a species tile, carry its colours and are w
 	CHECK(green == doctest::Approx(static_cast<double>(oak->bark.g)).epsilon(0.35));
 	auto const leaf{trees::leaf_image(*oak, oak->leaf_summer, 32)};
 	CHECK(leaf.rgb.size() == 32u * 32u * 3u);
+	// four leaves in a square, in the colours from the first to the last
+	auto const atlas{trees::leaf_atlas(*oak, oak->leaf_spring, oak->leaf_autumn, 32)};
+	CHECK(atlas.width == 64);
+	CHECK(atlas.rgb.size() == 64u * 64u * 3u);
 	CHECK(trees::texture_name(*oak, "bark") == "dab_szypulkowy_bark");
 	auto const path{(std::filesystem::temp_directory_path() / "treegenx_texture_test" / "bark.tga").string()};
 	std::string error;
 	REQUIRE(trees::write_tga(bark, path, error));
 	CHECK(std::filesystem::file_size(path) == 18u + 64u * 64u * 3u);
 	std::filesystem::remove_all(std::filesystem::path{path}.parent_path());
+}
+
+namespace
+{
+
+// the area of the triangles of the leaves of a level, one side
+double leaf_area(trees::tree_mesh const &Mesh)
+{
+	auto const *leaves{Mesh.find(trees::part::leaves)};
+	if (leaves == nullptr)
+		return 0.0;
+	double area{0.0};
+	for (std::size_t index = 0; index + 2 < leaves->indices.size(); index += 3)
+	{
+		auto const &a{leaves->vertices[leaves->indices[index]].position};
+		auto const &b{leaves->vertices[leaves->indices[index + 1]].position};
+		auto const &c{leaves->vertices[leaves->indices[index + 2]].position};
+		area += 0.5 * static_cast<double>(glm::length(glm::cross(b - a, c - a)));
+	}
+	return area;
+}
+
+} // namespace
+
+TEST_CASE("trees: every level of detail is lighter than the one before, and its crown as full")
+{
+	for (auto const &id : trees::builtin_species())
+	{
+		CAPTURE(id);
+		auto const species{species_named(id)};
+		auto const tree{tree_of(species, 5, 0.7f)};
+		auto const skeleton{trees::grow(species, tree)};
+		std::vector<trees::tree_mesh> levels;
+		for (int level = 0; level < trees::levels; ++level)
+			levels.push_back(trees::build_mesh(skeleton, species, tree, level));
+		for (int level = 1; level < trees::levels; ++level)
+		{
+			CAPTURE(level);
+			CHECK(levels[level].triangles() < levels[level - 1].triangles());
+			// the clumps keep the area of the leaves they stand for, a little more for the gaps fewer, larger pieces leave
+			auto const nearest{leaf_area(levels[0])};
+			auto const area{leaf_area(levels[level])};
+			CHECK(area > nearest * 0.6);
+			CHECK(area < nearest * 4.0);
+		}
+		// the far level a few hundred triangles: thousands of trees are drawn with it
+		CHECK(levels.back().triangles() < 1500);
+	}
+}
+
+TEST_CASE("trees: the leaves are lit out of the crown on both sides, and deeper in it darker")
+{
+	auto const lime{species_named("lipa_drobnolistna")};
+	auto const tree{tree_of(lime, 3)};
+	auto const skeleton{trees::grow(lime, tree)};
+	auto const mesh{trees::build_mesh(skeleton, lime, tree, 0)};
+	auto const *leaves{mesh.find(trees::part::leaves)};
+	REQUIRE(leaves != nullptr);
+	CHECK(leaves->lit_as_crown);
+	// the normals point out of the crown: away from its middle for most of the leaves
+	glm::vec3 middle{0.f};
+	for (auto const &point : leaves->vertices)
+		middle += point.position;
+	middle /= static_cast<float>(leaves->vertices.size());
+	std::size_t outward{0};
+	auto deep{0.f};
+	auto out{0.f};
+	std::size_t deep_count{0};
+	std::size_t out_count{0};
+	for (auto const &point : leaves->vertices)
+	{
+		if (glm::dot(point.normal, point.position - middle) > 0.f)
+			++outward;
+		auto const distance{glm::length(point.position - middle)};
+		if (distance < 1.f)
+		{
+			deep += point.shade;
+			++deep_count;
+		}
+		else if (distance > 3.f)
+		{
+			out += point.shade;
+			++out_count;
+		}
+	}
+	CHECK(static_cast<double>(outward) > 0.8 * static_cast<double>(leaves->vertices.size()));
+	REQUIRE(deep_count > 0);
+	REQUIRE(out_count > 0);
+	CHECK(deep / static_cast<float>(deep_count) < out / static_cast<float>(out_count));
+	// the text model keeps the normal out of the crown on the back of a leaf
+	std::ostringstream text;
+	trees::export_settings settings;
+	trees::write_t3d(text, std::vector<trees::tree_mesh>{mesh}, lime, settings);
+	CHECK(text.str().find("Name: lod0_leaves0") != std::string::npos);
+	CHECK(text.str().find("Name: lod0_leaves2") != std::string::npos);
 }
