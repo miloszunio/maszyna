@@ -79,7 +79,7 @@ void main()
 	if (flake)
 	{
 		float warm = water_up.w;
-		float melt = water_melt_time(warm, drop.motion.z, water_rain.w < 0.5);
+		float melt = water_melt_time(warm, drop.motion.z, water_rain.w < 0.5, water_step.z);
 		drop.motion.w = min(drop.motion.w + seconds / melt, 1.0);
 		flake = drop.motion.w < 1.0;
 	}

@@ -1003,7 +1003,7 @@ void main()
 					vec4 p = rw_random(c, 12u, uint(cycle));
 					vec2 offset = rw_turn(laid - (vec2(c) + p.xy) * cell, -0.83);
 					float diameter = mix(RW_SNOW_DIAMETER.x, RW_SNOW_DIAMETER.y, b.z) * rw_scale;
-					float melt = water_melt_time(warm, b.w, rain_params.z < 1.5);
+					float melt = water_melt_time(warm, b.w, rain_params.z < 1.5, heavy);
 					if (age < melt)
 					{
 						float m = age / melt;
