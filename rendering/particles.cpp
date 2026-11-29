@@ -175,7 +175,7 @@ namespace {
 float snow_wake_strength( TDynamicObject const &Vehicle ) {
 
     auto const &snow { simulation::Environment.weather().snow() };
-    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.snow_ahead(), snow.fresh(), snow.wetness() } );
+    return snow_wake::strength( { Vehicle.MoverParameters->V, Vehicle.snow_lifted(), snow.fresh(), snow.wetness() } );
 }
 
 // the velocity a snow wake source gives its particles born now: a share of the way its vehicle went in the update (the air it

@@ -80,6 +80,12 @@ float snow_wake::strength(conditions const &Conditions)
 	return depth * powder * smoothstep(4.f, 14.f, speed);
 }
 
+double snow_wake::lifted(double const Ahead, double const Beside)
+{
+	constexpr double beside_share{0.5};
+	return std::max(std::max(Ahead, 0.0), beside_share * std::max(Beside, 0.0));
+}
+
 float snow_wake::carried_share(double const Speed)
 {
 	return 0.45f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
