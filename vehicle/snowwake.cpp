@@ -82,7 +82,7 @@ float snow_wake::strength(conditions const &Conditions)
 
 float snow_wake::carried_share(double const Speed)
 {
-	return 0.7f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
+	return 0.45f * smoothstep(5.5f, 25.f, static_cast<float>(std::abs(Speed)));
 }
 
 float snow_wake::rate_scale(double const Speed)

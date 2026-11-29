@@ -28,7 +28,7 @@ struct conditions {
 // packs instead of flying; full in deep dry powder once the vehicle goes faster than a run
 float strength(conditions const &Conditions);
 // what share of the velocity of the vehicle the particles born now get: the air it drags along carries the cloud after it.
-// none up to 20 km/h, a third at 40 km/h, most of 0.7 from 90 km/h
+// none up to 20 km/h, a tenth at 40 km/h, most of 0.45 from 90 km/h: the rest leaves the cloud trailing behind the source
 float carried_share(double const Speed);
 // what the spawn rate of a source is multiplied by: grows with the speed, three times the rate at 30 m/s
 float rate_scale(double const Speed);
