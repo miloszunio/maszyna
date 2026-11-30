@@ -1,0 +1,1 @@
+@maj00r the description now says what you asked for: with the cab probe off (`gfx.cabprobe no`, or `gfx.cabprobe.reflections 0`), or before the probe is ready, the cab glass and the shiny parts of the desk reflect only the environment map, where they had the flickering reflection of the scene before. The checks in the game are still to do, so it stays a draft.
