@@ -43,6 +43,8 @@ add_executable(${UNIT_TESTS_NAME}
 	"${CMAKE_SOURCE_DIR}/editor/editorHttp.cpp"
 	# the snow lying, as the weather lays it, drifts and melts it
 	"${CMAKE_SOURCE_DIR}/environment/snowcover.cpp"
+	# and the ice on the water, as the frost of the weeks before makes it
+	"${CMAKE_SOURCE_DIR}/environment/waterice.cpp"
 	# and the weather made of the climate of a place
 	"${CMAKE_SOURCE_DIR}/environment/climate.cpp"
 	"${CMAKE_SOURCE_DIR}/environment/climatestations.cpp"

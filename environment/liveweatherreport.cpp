@@ -28,6 +28,9 @@ char const *const CURRENT{
     "temperature_2m,relative_humidity_2m,dew_point_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,"
     "wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,snow_depth"};
 
+// the days asked for: the last three months, which is as far back as the forecast goes, and today
+constexpr int PAST_DAYS{92};
+
 // a number of the block, nullopt where it's missing or null
 std::optional<double> number(nlohmann::json const &Block, char const *Name)
 {
@@ -35,6 +38,29 @@ std::optional<double> number(nlohmann::json const &Block, char const *Name)
 	if ((item == Block.end()) || (false == item->is_number()))
 		return std::nullopt;
 	return item->get<double>();
+}
+
+// the lowest and the highest temperatures of the days of the "daily" block, the days missing either left out
+std::vector<water_ice::day> past_days(nlohmann::json const &Answer)
+{
+	std::vector<water_ice::day> days;
+	auto const daily{Answer.find("daily")};
+	if ((daily == Answer.end()) || (false == daily->is_object()))
+		return days;
+	auto const lowest{daily->find("temperature_2m_min")};
+	auto const highest{daily->find("temperature_2m_max")};
+	if ((lowest == daily->end()) || (highest == daily->end()) || (false == lowest->is_array()) || (false == highest->is_array()))
+		return days;
+	auto const count{std::min(lowest->size(), highest->size())};
+	days.reserve(count);
+	for (std::size_t index = 0; index < count; ++index)
+	{
+		auto const &low{lowest->at(index)};
+		auto const &high{highest->at(index)};
+		if (low.is_number() && high.is_number())
+			days.emplace_back(low.get<float>(), high.get<float>());
+	}
+	return days;
 }
 
 // a temperature of a METAR: whole degrees, M for below zero
@@ -64,7 +90,7 @@ std::string live_weather::url(glm::dvec2 const &Place)
 {
 	std::ostringstream text;
 	text << std::fixed << std::setprecision(4) << "https://api.open-meteo.com/v1/forecast?latitude=" << Place.x << "&longitude=" << Place.y << "&current=" << CURRENT
-	     << "&wind_speed_unit=ms";
+	     << "&wind_speed_unit=ms&daily=temperature_2m_max,temperature_2m_min&past_days=" << PAST_DAYS << "&forecast_days=1&timezone=auto";
 	return text.str();
 }
 
@@ -190,6 +216,7 @@ live_weather::report live_weather::read(std::string const &Answer, glm::dvec2 co
 	result.metar = metar.str();
 	if (auto const depth{number(block, "snow_depth")})
 		result.snow_depth = static_cast<float>(std::max(*depth, 0.0));
+	result.past_days = past_days(answer);
 	return result;
 }
 
