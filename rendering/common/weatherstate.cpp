@@ -17,6 +17,9 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Timer.h"
 #include "widgets/weatherpanel.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace
 {
 
@@ -156,20 +159,27 @@ void weather_state::update(float const Atmosphereweight, bool const Skyview, glm
 	auto const wet{Global.gfx_wetsurfaces};
 	m_weather.surface_state = glm::vec4{wet ? rails.water : 0.f, wet ? rails.ice : 0.f, rails.leaves, snow.wire_ice() * 1000.f};
 	// the ice on the water; open water to the shading without gfx.water.ice (water_surface.glsl)
+	auto const &water{weather.water()};
+	auto const &pond{water.state(water_ice::water_kind::still)};
 	m_weather.water_ice = glm::vec4{0.f};
 	m_weather.water_slush = glm::vec4{0.f};
 	m_weather.water_fall = glm::vec4{0.f};
 	if (Global.gfx_water_ice > 0)
 	{
-		auto const &water{weather.water()};
-		auto const &pond{water.state(water_ice::water_kind::still)};
 		auto const &river{water.state(water_ice::water_kind::slow)};
 		auto const &stream{water.state(water_ice::water_kind::fast)};
 		m_weather.water_ice = glm::vec4{pond.thickness, river.thickness, stream.thickness, pond.snow};
 		m_weather.water_slush = glm::vec4{pond.slush, river.slush, stream.slush, pond.melt};
-		// what falls: the overcast past 1 is the precipitation, the snow as the snow cover has it, the rest of it rain
+		m_weather.water_fall.z = static_cast<float>(std::clamp(Global.gfx_water_ice, 0, 2));
+	}
+	// what falls on the water, with gfx.water.precipitation: the overcast past 1 is the precipitation, the snow as the snow cover
+	// has it, the rest of it rain. a flake lies on the water for some 3 s at zero degrees, a third of a second from 4 degrees up
+	if (Global.gfx_water_precipitation)
+	{
 		auto const falling{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
-		m_weather.water_fall = glm::vec4{std::max(falling - snow.falling(), 0.f), snow.falling(), static_cast<float>(std::clamp(Global.gfx_water_ice, 0, 2)), 0.f};
+		m_weather.water_fall.x = std::max(falling - snow.falling(), 0.f);
+		m_weather.water_fall.y = snow.falling();
+		m_weather.water_fall.w = std::lerp(3.f, 0.3f, std::clamp(pond.temperature / 4.f, 0.f, 1.f));
 	}
 	for (std::size_t i = 0; i < gl::MAX_CLOUD_LAYERS; ++i)
 	{

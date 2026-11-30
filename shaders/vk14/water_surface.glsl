@@ -313,6 +313,103 @@ float water_cover_roughness(float roughness, water_cover_s cover)
 	return mix(roughness, max(roughness, 0.55), cover.slush);
 }
 
+// the rain and the snow falling on the water (gfx.water.precipitation; gl::weather_ubs::water_fall). the drops and the flakes
+// of the air (particles_precipitation.comp) don't know where the water is, so what they leave on it is worked out here, in
+// cells of the world which each take a drop or a flake at a time, at a random place and moment: no neighbours are searched.
+// a drop leaves a ring which spreads at about a quarter of a metre a second and dies away within a second; in a light rain
+// fewer cells take one. far away, where a ring is smaller than a pixel, the surface is rougher instead, so the mirror of the sky
+// dulls evenly near and far. a flake leaves no ring: it lies on the water as a white speck and melts, sooner in warm water, in
+// seconds in water at zero (water_fall.w, where the slush then comes from). none of it under a roof or a bridge, none on the ice
+// but in the meltwater standing on it
+
+// m from the camera to which the rings of the rain are drawn, fading out over the last of them, and the specks of the snow
+const float WATER_RINGS_NEAR = 15.0;
+const float WATER_RINGS_FAR = 40.0;
+const float WATER_FLAKES_NEAR = 4.0;
+const float WATER_FLAKES_FAR = 10.0;
+
+// whether what falls is drawn on the water at all: the same for all the fragments
+bool water_fall_drawn()
+{
+	return (water_fall.w > 0.0) && (cab_interior < 0.5) && (water_fall.x + water_fall.y > 0.01);
+}
+
+vec3 water_hash3(vec3 p)
+{
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+// the cell of the world holding Place (as for water_noise()), of Cell metres (which divide 64): its number, wrapped, and the
+// place within it, 0..1
+vec2 water_cell_of(vec2 place, float cell, out vec2 within)
+{
+	vec2 p = place / cell;
+	vec2 i = floor(p);
+	within = p - i;
+	return mod(i + mod(floor(camera_hi.xz / cell + 0.5), 4096.0), 4096.0);
+}
+
+// the slope the ring of the drop of a cell leaves at Place, along the world x and z: cells of Cell m, a drop every Period
+// seconds in each, in the share of them the Rain fills
+vec2 water_rings(vec2 place, float cell, float period, float rain)
+{
+	vec2 f;
+	vec2 i = water_cell_of(place, cell, f);
+	float cycles = time / period + water_hash(i);
+	float cycle = floor(cycles);
+	float age = cycles - cycle;
+	vec3 random = water_hash3(vec3(i, mod(cycle, 1024.0)));
+	if (random.z > mix(0.2, 1.0, rain))
+		return vec2(0.0);
+	// the ring stays within its cell: it's faint by the time it gets to the edge, and fades out there
+	vec2 to = (f - (0.3 + 0.4 * random.xy)) * cell;
+	float away = length(to);
+	float offset = away - age * 0.42 * cell;
+	float wave = sin(offset * 180.0) * exp(-offset * offset * 2500.0);
+	float fade = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.08, min(min(f.x, f.y), min(1.0 - f.x, 1.0 - f.y)));
+	return (to / max(away, 1e-4)) * (wave * fade);
+}
+
+// the slope the rings of the rain leave at Place, Away metres from the camera, and how much rougher the surface is where they
+// aren't drawn one by one (Haze)
+vec2 water_rain(vec2 place, float away, out float haze)
+{
+	float rain = clamp(water_fall.x, 0.0, 1.0);
+	haze = 0.0;
+	if (rain <= 0.01)
+		return vec2(0.0);
+	float near = 1.0 - smoothstep(WATER_RINGS_NEAR, WATER_RINGS_FAR, away);
+	haze = rain * mix(0.2, 0.06 * rain, near);
+	if (near <= 0.0)
+		return vec2(0.0);
+	// the large drops and, between them, the small quick ones
+	vec2 slope = water_rings(place, 0.5, 0.9, rain) * 0.3 + water_rings(place + vec2(0.17, 0.09), 0.32, 0.6, rain) * 0.2;
+	return slope * (near * mix(0.6, 1.0, rain));
+}
+
+// how much of the fragment a flake of the snow lying on the water covers, 0..1: Place and Away as for water_rain()
+float water_flakes(vec2 place, float away)
+{
+	float snow = clamp(water_fall.y, 0.0, 1.0);
+	float near = 1.0 - smoothstep(WATER_FLAKES_NEAR, WATER_FLAKES_FAR, away);
+	if ((snow <= 0.01) || (near <= 0.0))
+		return 0.0;
+	const float cell = 0.1;
+	vec2 f;
+	vec2 i = water_cell_of(place, cell, f);
+	// a flake at a time in a cell: it lies for water_fall.w seconds, then the cell waits half as long again for the next
+	float cycles = time / (1.5 * water_fall.w) + water_hash(i);
+	float cycle = floor(cycles);
+	float lain = (cycles - cycle) * 1.5;
+	vec3 random = water_hash3(vec3(i, mod(cycle, 1024.0)));
+	if ((lain >= 1.0) || (random.z > 0.7 * snow))
+		return 0.0;
+	float away_of = length(f - (0.15 + 0.7 * random.xy)) * cell;
+	return near * (1.0 - smoothstep(0.003, 0.006, away_of)) * (1.0 - lain * lain);
+}
+
 // shades the water at the coordinates of the material Coords with the normal of the ripples Wavenormal (the space of the tangents),
 // the specular level Specularity and the roughness between the ripples Roughness, and writes the outputs. the colour is blended
 // over what is behind (src_alpha, one_minus_src_alpha): the bottom stays seen as much as the water lets it through and the surface
@@ -336,6 +433,21 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 		wavenormal = normalize(mix(wavenormal, vec3(frozen * (1.0 - cover.snow), 1.0), max(cover.ice, cover.slush * 0.8)));
 	roughness = water_cover_roughness(roughness, cover);
 	vec3 fragnormal = normalize(f_tbn * wavenormal) * side;
+	// what falls on it: the rings of the rain tilt the surface where it's open to the sky and liquid (the open water, the water
+	// standing on the ice), the flakes of the snow lie on the open water for a moment
+	float flake = 0.0;
+	if (water_fall_drawn())
+	{
+		vec2 place = world.xz + camera_lo.xz;
+		float away = length(f_pos.xyz);
+		float open = 1.0 - sky_occlusion_cover(world + vec3(0.0, 0.05, 0.0));
+		float liquid = open * (1.0 - cover.ice * (1.0 - 0.7 * cover.wet)) * (1.0 - cover.ice * cover.snow) * (1.0 - 0.7 * cover.slush);
+		float haze;
+		vec2 rings = water_rain(place, away, haze) * liquid;
+		fragnormal = normalize(fragnormal + transpose(mat3(inv_view)) * vec3(-rings.x, 0.0, -rings.y));
+		roughness = min(roughness + haze * liquid, 1.0);
+		flake = water_flakes(place, away) * open * (1.0 - cover.ice) * (1.0 - cover.slush);
+	}
 	float NdotV = max(dot(fragnormal, view_dir), 1e-4);
 
 	roughness = max(specular_antialiasing(fragnormal, roughness), MIN_ROUGHNESS);
@@ -393,6 +505,11 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 		scattered = mix(scattered, light * albedo, solid);
 		transmitted *= 1.0 - solid;
 		shore = mix(shore, 1.0, solid);
+	}
+	if (flake > 0.0)
+	{
+		scattered = mix(scattered, light * WATER_ICE_SNOW, flake);
+		transmitted *= 1.0 - flake;
 	}
 
 	// blended over the bottom: alpha the share of it the surface hides, the colour what the surface adds divided by that share

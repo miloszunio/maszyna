@@ -459,6 +459,7 @@ the diffuse texture adds its detail to the colour of the water. Nothing in the d
 |---|---|---|
 | `gfx.water.realistic yes/no` | `no` | the water drawn as above; `no`: as before |
 | `gfx.water.ice no/simple/full` | `no` | the ice the weather lays on the water (see `weather.md`, *Ice on the water*), in both renderers. `simple`: an even sheet growing from the shores; `full`: broken into sheets, with the slush before the cover, the snow lying on the ice and the meltwater of a thaw. Read at the start |
+| `gfx.water.precipitation yes/no` | `no` | the rain and the snow falling on the water drawn as realistic, in both renderers: the rings of the drops, the flakes lying on the water for a moment. Read at the start |
 
 The ice is drawn by the same materials. Which kind of water a material is, it says with `param_water_kind`: `1` still (a pond,
 a lake), `2` slowly flowing (a canal, a lowland river), `3` fast flowing (a stream: ice at its banks only), a negative number
@@ -469,6 +470,16 @@ weir. Clear ice is a still dark mirror the bottom is seen through; white ice, th
 the ice has closed a body of water all over, its ripples and, under the snow, its reflections of the scene aren't worked out: a
 frozen lake costs less than an open one. With `gfx.water.realistic no` the ice stills and whitens the water drawn the old way,
 without growing from the shores. With `gfx.water.ice no` the water is drawn exactly as before.
+
+With `gfx.water.precipitation` the rain leaves its rings on the water: each drop a ring which spreads at about a quarter of a
+metre a second and dies away within a second, more of them and larger the heavier it rains. They are drawn one by one up to
+some 15 to 40 m from the camera; farther away, where a ring is smaller than a pixel, the surface is rougher instead, so the
+mirror of the sky dulls evenly near and far. The snow leaves no rings: a flake lies on the water as a white speck (seen up to
+some 10 m) and melts, in a third of a second in water of 4 degrees and more, in some 3 seconds in water at zero, where the slush
+of `gfx.water.ice` then comes from. Nothing falls on the water under a roof or a bridge (by the maps of `gfx.skyvisibility`), and
+on the ice the rings come only in the meltwater standing on it. The drops and the flakes in the air don't know where the water
+is, so the rings are worked out by the water itself, in cells of the world which each take a drop at a time; no splashes are
+drawn yet. The water drawn the old way (`gfx.water.realistic no`) shows none of it.
 
 ### Weather
 

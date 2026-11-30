@@ -70,7 +70,8 @@ layout(std140, binding = WEATHER_UBO_BINDING) uniform weather_ubo
 	vec4 water_ice;
 	// xyz the slush on still, slowly flowing and fast flowing water, 0..1, w the water standing on the ice, 0..1
 	vec4 water_slush;
-	// x how heavily the rain falls now, y the snow, 0..1; z the level the ice is drawn at (0 none, 1 simple, 2 full)
+	// x how heavily the rain falls now, y the snow, 0..1; z the level the ice is drawn at (0 none, 1 simple, 2 full); w the
+	// seconds a flake of snow lies on the open water before it melts, 0: what falls isn't drawn on the water
 	vec4 water_fall;
 	cloud_layer_s cloud_layers[MAX_CLOUD_LAYERS];
 	// colour of the fog towards the horizon by the angle from the azimuth of the sun, 0 to 180 degrees, in the units of the
