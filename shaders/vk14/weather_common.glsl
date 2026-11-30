@@ -67,6 +67,13 @@ layout(std140, set = PASS_SET, binding = WEATHER_UBO) uniform weather_ubo
 	// what lies on the heads of the rails and the surfaces in the open (environment/railsurface.h, the state the adhesion of the
 	// rails comes from): x the water, y the ice, z the leaves, 0..1, w the ice on the wires of the catenary, mm
 	vec4 surface_state;
+	// the ice on the water of the scenery (environment/waterice.h, water_surface.glsl), all zero without gfx.water.ice: xyz its
+	// thickness on still, slowly flowing and fast flowing water, m, w the snow lying on it, m
+	vec4 water_ice;
+	// xyz the slush on still, slowly flowing and fast flowing water, 0..1, w the water standing on the ice, 0..1
+	vec4 water_slush;
+	// x how heavily the rain falls now, y the snow, 0..1; z the level the ice is drawn at (0 none, 1 simple, 2 full)
+	vec4 water_fall;
 	cloud_layer_s cloud_layers[MAX_CLOUD_LAYERS];
 };
 

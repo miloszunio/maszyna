@@ -657,6 +657,10 @@ struct global_settings {
     // layers of its normal map, reflecting the scene and the sky with the fresnel of water, seen through as deep as it is and fading
     // out at the shore. off: the water drawn as before
     bool gfx_water_realistic { false };
+    // the ice on the water of the scenery (environment/waterice.h, the materials of the water shader, opengl 4.6 and vulkan): 0 none,
+    // 1 simple (an even sheet growing from the shores), 2 full (with the slush, the cracks, the snow lying on it and the meltwater).
+    // none by default: the existing sceneries look as they did until the player turns it on
+    int gfx_water_ice { 0 };
     // the occlusion of the sky and of the sun by the scenery around the camera (opengl 4.6 and vulkan, gfx::sky_occlusion, the track T):
     // tunnels, the ground under bridges and roofs, cuttings and the foot of slopes are dark by their geometry, worked out in the
     // background from the scenery seen from above. 0 off (nothing is occluded), 1 low (256 m around the camera, texels of 1 m),

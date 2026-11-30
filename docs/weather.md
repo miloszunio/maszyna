@@ -55,6 +55,7 @@ reference (see `elevation`).
 | `humidity percent` | the same given as the relative humidity at the temperature set before it |
 | `elevation m` | world height (y) of the ground the heights of the weather are counted from. By default the ground under the camera where the simulation starts; give it for hilly sceneries, so the clouds and the valley fog stay at the same height whichever place the simulation starts at |
 | `seed n` | another arrangement of the clouds |
+| `ice thickness [snow]` | ice on the water from the start: its thickness on still water in metres (flowing water gets what the same frost makes on it) and the snow lying on it in metres. `0` is open water. Without the entry the ice is what the winter so far left (see *Ice on the water*). Applied once: a later change of the weather keeps the ice as it is then |
 | `snowcover depth [drift [loose]]` | snow lying from the start: its depth over open flat ground in metres, how far the wind has worked it into drifts (0..1, by default 0.5, the drifts turned to the wind at the ground of the section) and how much of it the wind can still carry (0..1, by default 0.5). Applied once: a later change of the weather keeps the snow as it lies then |
 
 What each genus looks like:
@@ -183,13 +184,50 @@ With `gfx.wetsurfaces yes` (off by default) the OpenGL 4.6 renderer shows the wa
 surfaces in the open, as the physics has them on the rails: darker and glossier where wet, glassy where iced; none under a roof, a
 bridge, in a tunnel or under the snow.
 
+## Ice on the water
+
+The ponds, the lakes and the rivers freeze over in a frost and thaw in the warmth (`environment/waterice.h`, kept by the
+simulation). What decides is the heat the water lost and gained over the days and the weeks before, not the date: a frost in
+November lays thin ice, a thaw in March leaves thick ice lying for days.
+
+- the water cools to zero first, a pond in about two days of a frost, a river in about five; only then the ice forms;
+- the ice grows by the heat going out through it, through the snow lying on it and through the air over it: a night at -5 degrees
+  lays some 1.3 cm, ten days at -10 some 26 cm of bare ice and some 12 cm under 5 cm of snow. A wind takes the heat faster;
+- flowing water freezes slower (0.6 of it a slowly flowing one, 0.3 a fast one), and in a frost frazil drifts in it before the cover;
+- the snow falling into water at zero makes slush, which freezes together sooner than clear water; on ice of a centimetre and
+  more it lies, and a wind over about 3 m/s sweeps it off the smooth surface;
+- above zero the snow on the ice melts first, then the ice, faster in the rain and the sun and twice as fast on flowing water;
+  water stands on the ice meanwhile and freezes again in a frost.
+
+The state is one for the scenery, kept for three kinds of water: still, slowly flowing and fast flowing. The shares of the flow,
+of the melting and the times of the cooling are starting values, to be tuned against what is seen.
+
+The ice a scenery starts with:
+
+| `weather.mode` | Ice at the start |
+|---|---|
+| any, with an `ice` entry in the weather | what the entry says |
+| `scenery`, `preset`, `manual`, `auto` | what the days from the first of October to the day of the simulation made, by the climate normals of the station of the place (the stand-in station where the place isn't known), the last five days turned towards the weather of the start: a `frost` has more ice than the normals alone give, a `thaw` less. None from June to September |
+| `live` | the same until the first report comes; then what the lowest and the highest temperatures of the last 92 days at the place made (Open-Meteo, in the same answer as the weather now) |
+
+A date set by hand while the simulation runs (the window Time and environment, `setdatetime`) works the ice out anew for the new
+day. The log says how thick the ice on still water is at the start, when there is any.
+
+`gfx.water.ice simple` or `full` draws it (`opengl46-renderer.md`, *Water*), in the OpenGL 4.6 and the Vulkan renderer; it is off
+by default (`gfx.water.ice no`): the existing sceneries look as they did until the player turns it on. Nothing in the physics of
+the vehicles reads the ice. In the **Weather** window (and in the editor, **Weather and time**) the thickness and the snow on the
+ice can be set by hand; the ice goes at the pace of the snow (*time of the snow*), to watch it grow and thaw.
+
+The snow on the ice is drawn flat: the drifts (`gfx.snow drifts`) are worked out from the opaque surface of the scenery, which
+the water isn't a part of, so they end at the shore.
+
 ## In a network session
 
 The weather model isn't kept the same on the machines of a network session yet: each would work out a weather of its own from
 its own `eu07.ini`, its camera and the live reports, and the physics of the vehicles would go apart. So in a network session
 (`network.server` or `network.client` in `eu07.ini`) it is off, whatever `eu07.ini` says: `physics.weather 0`, `physics.snow 0`
 and `weather.mode scenery`, the log says so at the start, and the **Weather physics** window has nothing to set. The weather is the
-one of the scenery and the starter, as before the weather model. What only draws (`gfx.snow`, `gfx.wetsurfaces`) is left to each
+one of the scenery and the starter, as before the weather model. What only draws (`gfx.snow`, `gfx.wetsurfaces`, `gfx.water.ice`) is left to each
 machine: it changes nothing in the simulation.
 
 ## Changing the weather while the simulation runs

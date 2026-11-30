@@ -634,14 +634,22 @@ namespace gl
         // what lies on the heads of the rails and the surfaces in the open (environment/railsurface.h, the same state the adhesion of
         // the rails comes from): x the water, y the ice, z the leaves, 0..1, w the ice on the wires of the catenary, mm
         glm::vec4 surface_state;
+        // the ice on the water of the scenery (environment/waterice.h, water_surface.glsl), all zero without gfx.water.ice: xyz its
+        // thickness on still, slowly flowing and fast flowing water, m, w the snow lying on it, m
+        glm::vec4 water_ice;
+        // xyz the slush on still, slowly flowing and fast flowing water, 0..1, w the water standing on the ice, 0..1
+        glm::vec4 water_slush;
+        // x how heavily the rain falls now, y the snow, 0..1; z the level the ice is drawn at (gfx.water.ice: 0 none, 1 simple,
+        // 2 full); w unused
+        glm::vec4 water_fall;
         cloud_layer_ubs cloud_layers[MAX_CLOUD_LAYERS];
         // filled on the gpu (fog_horizon.comp) while the atmosphere is used, by the cpu otherwise
         glm::vec4 fog_horizon[FOG_HORIZON_SAMPLES];
     };
 
-    static_assert(offsetof(weather_ubs, cloud_layers) == 256, "bad layout of weather_ubs");
-    static_assert(offsetof(weather_ubs, fog_horizon) == 256 + 80 * MAX_CLOUD_LAYERS, "bad layout of weather_ubs");
-    static_assert(sizeof(weather_ubs) == 256 + 80 * MAX_CLOUD_LAYERS + 16 * FOG_HORIZON_SAMPLES, "bad size of weather_ubs");
+    static_assert(offsetof(weather_ubs, cloud_layers) == 304, "bad layout of weather_ubs");
+    static_assert(offsetof(weather_ubs, fog_horizon) == 304 + 80 * MAX_CLOUD_LAYERS, "bad layout of weather_ubs");
+    static_assert(sizeof(weather_ubs) == 304 + 80 * MAX_CLOUD_LAYERS + 16 * FOG_HORIZON_SAMPLES, "bad size of weather_ubs");
 
     // the weather buffer is written by fog_horizon.comp as a storage block bound here for the pass. the point is one of the
     // instance culling, which binds its buffers before every use

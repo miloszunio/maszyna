@@ -25,6 +25,8 @@ layout(location = 1) out vec4 out_motion;
 #pragma param(glossiness, 1, 3, 1, glossiness)
 #pragma param(wave_strength, 2, 1, 1, one)
 #pragma param(wave_speed, 2, 2, 1, one)
+// the kind of the water for the ice on it (water_surface.glsl): 0 not said, 1 still, 2 slowly flowing, 3 fast flowing, -1 never frozen
+#pragma param(water_kind, 2, 0, 1, zero)
 
 #pragma texture(normalmap, 0, RGBA)
 layout(set = MATERIAL_SET, binding = MATERIAL_TEXTURE_FIRST + 0) uniform sampler2D normalmap;
@@ -56,7 +58,11 @@ void main()
 		vec2 flow = water_flow(f_coord);
 		vec2 coords = f_coord + flow;
 		vec4 specgloss_texel = texture(specgloss, coords);
-		water_surface(coords, water_wave_normal(f_coord, flow, length(f_pos.xyz)), specgloss_texel.r, max(1.0 - specgloss_texel.g, water_roughness()));
+		// no ripples to work out where the ice has closed the water all over
+		vec3 wavenormal = vec3(0.0, 0.0, 1.0);
+		if (false == water_ice_all())
+			wavenormal = water_wave_normal(f_coord, flow, length(f_pos.xyz));
+		water_surface(coords, wavenormal, specgloss_texel.r, max(1.0 - specgloss_texel.g, water_roughness()));
 		return;
 	}
 
@@ -67,7 +73,11 @@ void main()
 	vec2 distorted_tex_coord = texture(dudvmap, vec2(texture_coords.x + move_factor, texture_coords.y)).rg * 0.1;
 	distorted_tex_coord = texture_coords + vec2(distorted_tex_coord.x , distorted_tex_coord.y + move_factor);
 	vec2 total_distorted_tex_coord = (texture(dudvmap, distorted_tex_coord).rg * 2.0 - 1.0 ) * param[2].y;
-	texture_coords += total_distorted_tex_coord;
+	// the ice on it (gfx.water.ice, water_surface.glsl), as far as the water drawn the old way shows it: stilled, whitened where
+	// it's thick or under the snow, hiding the water there. without the depth of the water it doesn't grow from the shores
+	water_cover_s cover = water_cover(mat3(inv_view) * f_pos.xyz, mat3(inv_view) * normalize(f_normal), -1.0);
+	float solid = clamp(cover.ice * max(cover.white, cover.snow) + cover.slush * 0.7, 0.0, 1.0);
+	texture_coords += total_distorted_tex_coord * (1.0 - cover.ice);
 
 	vec4 tex_color = texture(diffuse, texture_coords);
 
@@ -83,6 +93,16 @@ void main()
 	glossiness = specgloss_map.g * abs(param[1].w);
 	metalic = specgloss_map.b;
 	
+	if (cover.ice + cover.slush > 0.0)
+	{
+		fragnormal = normalize(mix(fragnormal, normalize(f_normal), max(cover.ice, cover.slush * 0.8)));
+		tex_color.rgb = mix(tex_color.rgb, mix(mix(WATER_ICE_WHITE, WATER_ICE_SNOW, cover.snow), WATER_ICE_SLUSH, cover.slush / max(cover.slush + cover.ice, 1e-4)), solid);
+		// the snow lying on the ice mirrors nothing
+		float matt = 1.0 - 0.9 * cover.ice * cover.snow;
+		reflectivity *= matt;
+		specularity *= matt;
+		glossiness *= matt;
+	}
 	fragcolor = apply_lights(fragcolor, fragnormal, tex_color.rgb, reflectivity, specularity, shadow_tone);
 
 	//fragcolor = mix(fragcolor, param[0].rgb, param[1].z);
@@ -95,7 +115,7 @@ void main()
 	float fresnel = pow(max(dot(normalize(f_normal), view_dir), 0.0), 0.2);
 	float fresnel_inv = ((fresnel - 1.0 ) * -1.0 );
 	
-	vec4 color = vec4(apply_fog(fragcolor), clamp((fresnel_inv + param[0].a), 0.0, 1.0));
+	vec4 color = vec4(apply_fog(fragcolor), max(clamp((fresnel_inv + param[0].a), 0.0, 1.0), solid));
     if (POSTFX_ENABLED)
     {
         out_color = color;

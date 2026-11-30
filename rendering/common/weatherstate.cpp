@@ -155,6 +155,22 @@ void weather_state::update(float const Atmosphereweight, bool const Skyview, glm
 	auto const &rails{weather.rails().state()};
 	auto const wet{Global.gfx_wetsurfaces};
 	m_weather.surface_state = glm::vec4{wet ? rails.water : 0.f, wet ? rails.ice : 0.f, rails.leaves, snow.wire_ice() * 1000.f};
+	// the ice on the water; open water to the shading without gfx.water.ice (water_surface.glsl)
+	m_weather.water_ice = glm::vec4{0.f};
+	m_weather.water_slush = glm::vec4{0.f};
+	m_weather.water_fall = glm::vec4{0.f};
+	if (Global.gfx_water_ice > 0)
+	{
+		auto const &water{weather.water()};
+		auto const &pond{water.state(water_ice::water_kind::still)};
+		auto const &river{water.state(water_ice::water_kind::slow)};
+		auto const &stream{water.state(water_ice::water_kind::fast)};
+		m_weather.water_ice = glm::vec4{pond.thickness, river.thickness, stream.thickness, pond.snow};
+		m_weather.water_slush = glm::vec4{pond.slush, river.slush, stream.slush, pond.melt};
+		// what falls: the overcast past 1 is the precipitation, the snow as the snow cover has it, the rest of it rain
+		auto const falling{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
+		m_weather.water_fall = glm::vec4{std::max(falling - snow.falling(), 0.f), snow.falling(), static_cast<float>(std::clamp(Global.gfx_water_ice, 0, 2)), 0.f};
+	}
 	for (std::size_t i = 0; i < gl::MAX_CLOUD_LAYERS; ++i)
 	{
 		auto &target{m_weather.cloud_layers[i]};

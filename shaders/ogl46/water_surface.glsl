@@ -139,10 +139,184 @@ vec3 water_reflection(vec3 fragnormal, float roughness, float weight, float skyl
 	return scene.rgb + surroundings * (1.0 - scene.a);
 }
 
+// the ice on the water (environment/waterice.h, gfx.water.ice; gl::weather_ubs::water_ice, water_slush and water_fall): the
+// weather keeps how thick it is on still, slowly flowing and fast flowing water, the material says which of them it is
+// (param_water_kind: 1 still, 2 slowly flowing, 3 fast flowing, a negative one never freezes; left out, 0, it's taken as slowly
+// flowing, so a river isn't frozen over by the first light frost as a pond is). where the ice lies is worked out here, at each
+// fragment: the shallows by the shore freeze first, the current keeps the middle of a river open the longest and fast water keeps
+// only the ice at its banks (by the depth of the water, where the frame has it), nothing freezes on the slope of a weir. the first
+// ice is clear and dark, a still mirror the bottom is seen through; as it thickens it whitens and hides the water; the snow lies
+// on it from a centimetre on, swept into lanes by a wind, and a thaw leaves water standing on it. before the cover the slush of a
+// frost and of the snow falling into water at zero dulls the ripples in patches.
+// the patterns are laid out in metres of the world, not in the coordinates of the material, whose scale differs from one body of
+// water to another. gfx.water.ice simple leaves out the noise, the slush, the snow and the meltwater: an even sheet from the shores
+
+// the albedo of white ice, of the snow lying on it and of the slush
+const vec3 WATER_ICE_WHITE = vec3(0.60, 0.68, 0.72);
+const vec3 WATER_ICE_SNOW = vec3(0.86, 0.87, 0.88);
+const vec3 WATER_ICE_SLUSH = vec3(0.45, 0.50, 0.53);
+// m of ice from which the first skin shows and at which it is closed
+const float WATER_ICE_FIRST = 0.002;
+const float WATER_ICE_CLOSED = 0.012;
+// m of ice from which a whole body of still water, and of slowly flowing water, is closed whatever the depth and the noise: the
+// thinnest share the ice of a fragment gets of the thickness of its kind (see water_cover()) still closes it
+const float WATER_ICE_ALL_STILL = 0.03;
+const float WATER_ICE_ALL_SLOW = 0.06;
+
+// what covers the water at a fragment
+struct water_cover_s
+{
+	float ice; // the share of the surface under the ice
+	float white; // how white the ice is: 0 clear and dark, 1 white and opaque
+	float snow; // the share of the ice under the snow lying on it
+	float slush; // the share of the open water under the slush
+	float wet; // the water standing on the ice
+};
+
+// the kind of the water of the material: 0 still, 1 slowly flowing, 2 fast flowing; -1 one which never freezes
+float water_kind()
+{
+	float kind = param[2].x;
+	if (kind < -0.5)
+		return -1.0;
+	if ((kind > 0.5) && (kind < 1.5))
+		return 0.0;
+	return (kind > 2.5) ? 2.0 : 1.0;
+}
+
+// whether the ice is drawn on the water of the material at all: the same for all of its fragments
+bool water_ice_drawn()
+{
+	return (water_fall.z > 0.5) && (cab_interior < 0.5) && (water_kind() > -0.5);
+}
+
+// the water of the material is closed by the ice all over, the same for all of its fragments: no ripples are left to work out
+bool water_ice_all()
+{
+	if (false == water_ice_drawn())
+		return false;
+	float kind = water_kind();
+	if (kind < 0.5)
+		return water_ice.x >= WATER_ICE_ALL_STILL;
+	return (kind < 1.5) && (water_ice.y >= WATER_ICE_ALL_SLOW);
+}
+
+float water_hash(vec2 p)
+{
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+// value noise 0..1 over cells of Cell metres (which divide 64) at Place: world x and z less the whole 64 m of the camera of the
+// pass, which are added back by the cells, so the pattern stays where it is in the world as the camera goes
+float water_noise(vec2 place, float cell)
+{
+	vec2 p = place / cell;
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	i += mod(camera_hi.xz / cell, 4096.0);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = water_hash(mod(i, 4096.0));
+	float b = water_hash(mod(i + vec2(1.0, 0.0), 4096.0));
+	float c = water_hash(mod(i + vec2(0.0, 1.0), 4096.0));
+	float d = water_hash(mod(i + vec2(1.0, 1.0), 4096.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// the lanes the wind sweeps bare on smooth ice, 0..1: long along the wind, a few metres across it. Place as for water_noise()
+float water_ice_swept(vec2 place)
+{
+	vec2 wind = snow_wind.xy;
+	float speed = length(wind);
+	if (speed < 3.0)
+		return 0.0;
+	vec2 along = wind / speed;
+	// turned to the wind the cells don't line up with the 64 m of the camera: the place within 4096 m of the world instead, with a
+	// seam of the pattern where it wraps
+	vec2 whole = place + mod(camera_hi.xz, 4096.0);
+	vec2 turned = vec2(dot(whole, vec2(-along.y, along.x)) / 3.0, dot(whole, along) / 24.0);
+	vec2 i = floor(turned);
+	vec2 f = turned - i;
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float lanes = mix(mix(water_hash(i), water_hash(i + vec2(1.0, 0.0)), u.x), mix(water_hash(i + vec2(0.0, 1.0)), water_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+	return smoothstep(0.45, 0.75, lanes) * smoothstep(3.0, 9.0, speed);
+}
+
+// what covers the water at the fragment. World: its offset from the camera along the world axes, Worldnormal: the normal of the
+// surface in the world, Depth: the water under it straight down, m, negative where it isn't known
+water_cover_s water_cover(vec3 world, vec3 worldnormal, float depth)
+{
+	water_cover_s cover = water_cover_s(0.0, 0.0, 0.0, 0.0, 0.0);
+	if (false == water_ice_drawn())
+		return cover;
+	float kind = water_kind();
+	float thickness = water_ice.y;
+	float slush = water_slush.y;
+	if (kind < 0.5)
+	{
+		thickness = water_ice.x;
+		slush = water_slush.x;
+	}
+	else if (kind > 1.5)
+	{
+		thickness = water_ice.z;
+		slush = water_slush.z;
+	}
+	if (thickness + slush <= 0.0)
+		return cover;
+	// level water only: none on the slope of a weir or a cascade
+	float level = smoothstep(0.97, 0.995, abs(worldnormal.y));
+	if (level <= 0.0)
+		return cover;
+	bool full = water_fall.z > 1.5;
+	vec2 place = world.xz + camera_lo.xz;
+	float broad = full ? water_noise(place, 16.0) : 0.5;
+	float fine = full ? water_noise(place, 2.0) : 0.5;
+	float flowing = step(0.5, kind);
+	float fast = step(1.5, kind);
+	float local = thickness;
+	if (depth >= 0.0)
+	{
+		float shallow = 1.0 - smoothstep(0.0, 1.5, depth);
+		local *= mix(0.8, 1.6, shallow);
+		local *= mix(1.0, mix(0.5, 1.0, shallow), flowing);
+		local *= mix(1.0, 1.0 - smoothstep(0.2, 0.9, depth), fast);
+	}
+	else
+		local *= mix(1.0, 0.5, fast);
+	// broken into sheets rather than ending in an even line
+	float grown = local * mix(0.55, 1.45, broad);
+	cover.ice = smoothstep(WATER_ICE_FIRST, WATER_ICE_CLOSED, grown) * level;
+	cover.white = smoothstep(0.03, 0.12, grown + 0.02 * (fine - 0.5));
+	if (false == full)
+		return cover;
+	// the slush on what is still open, in patches which grow together
+	cover.slush = (1.0 - cover.ice) * level * step(0.01, slush) * smoothstep(1.0 - slush, 1.25 - slush, 0.6 * broad + 0.4 * fine);
+	// the snow on the ice which bears it: none under a roof or a bridge, less in the lanes the wind sweeps
+	float lying = water_ice.w * smoothstep(0.008, 0.02, grown) * (1.0 - sky_occlusion_cover(world + vec3(0.0, 0.05, 0.0)));
+	if (lying > 0.0)
+		lying *= 1.0 - 0.9 * water_ice_swept(place);
+	cover.snow = smoothstep(0.002, 0.02, lying);
+	cover.wet = clamp(water_slush.w, 0.0, 1.0);
+	return cover;
+}
+
+// the roughness of the surface under what covers it: clear ice a mirror, white ice dull, the meltwater smooth again, the snow matt
+float water_cover_roughness(float roughness, water_cover_s cover)
+{
+	float ice = mix(0.07, 0.35, cover.white);
+	ice = mix(ice, 0.05, cover.wet * 0.7);
+	ice = mix(ice, 0.9, cover.snow);
+	roughness = mix(roughness, ice, cover.ice);
+	return mix(roughness, max(roughness, 0.55), cover.slush);
+}
+
 // shades the water at the coordinates of the material Coords with the normal of the ripples Wavenormal (the space of the tangents),
 // the specular level Specularity and the roughness between the ripples Roughness, and writes the outputs. the colour is blended
 // over what is behind (src_alpha, one_minus_src_alpha): the bottom stays seen as much as the water lets it through and the surface
-// doesn't reflect it, the rest is the reflection and the light the water scatters back
+// doesn't reflect it, the rest is the reflection and the light the water scatters back. where the ice lies (water_cover()) the
+// ripples are stilled, and white ice, the snow on it and the slush hide the water and give back the light falling on them
 void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughness)
 {
 	// the side of the surface the camera sees
@@ -150,6 +324,16 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 	vec3 geonormal = normalize(f_normal);
 	float side = (dot(geonormal, view_dir) < 0.0) ? -1.0 : 1.0;
 	geonormal *= side;
+	// what covers the water here: the ice lies still, with the unevenness frozen into it
+	vec3 world = mat3(inv_view) * f_pos.xyz;
+	vec2 thickness = water_thickness(geonormal);
+	water_cover_s cover = water_cover(world, mat3(inv_view) * geonormal, thickness.y);
+	vec2 frozen = vec2(0.0);
+	if (water_ice_drawn() && (water_fall.z > 1.5))
+		frozen = water_slope((world.xz + camera_lo.xz) * 0.25) * 0.08;
+	if (cover.ice + cover.slush > 0.0)
+		wavenormal = normalize(mix(wavenormal, vec3(frozen * (1.0 - cover.snow), 1.0), max(cover.ice, cover.slush * 0.8)));
+	roughness = water_cover_roughness(roughness, cover);
 	vec3 fragnormal = normalize(f_tbn * wavenormal) * side;
 	float NdotV = max(dot(fragnormal, view_dir), 1e-4);
 
@@ -159,7 +343,6 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 	float fresnel = clamp(EnvBRDFApprox(vec3(f0), roughness, NdotV).x, 0.0, 1.0);
 	float highlight = clamp(param[1].y, 0.0, 1.0);
 
-	vec3 world = mat3(inv_view) * f_pos.xyz;
 	vec2 skyoccl = sky_occlusion_world(world, normalize(mat3(inv_view) * fragnormal));
 	float shadow = 0.0;
 	if ((lights_count > 0U) && (shadow_tone < 1.0))
@@ -177,17 +360,19 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 
 	// what is reflected: the surroundings and the highlight of the sun
 	float reflectionshare = clamp(param[1].z, 0.0, 1.0);
-	vec3 reflected = water_reflection(fragnormal, roughness, fresnel * reflectionshare, skyoccl.x) * (fresnel * reflectionshare);
+	// under the snow lying on the ice nothing is mirrored: the scene isn't searched for there
+	float mirrored = 1.0 - cover.ice * cover.snow;
+	vec3 reflected = water_reflection(fragnormal, roughness, fresnel * reflectionshare * mirrored, skyoccl.x) * (fresnel * reflectionshare);
 	if (lights_count > 0U)
 	{
 		vec3 sunlight = lights[0].color * (SUN_DIFFUSE_SCALE * lights[0].intensity * cloudsun * skyoccl.y);
 		reflected += sunlight * specular_light(normalize(-lights[0].dir), fragnormal, vec3(f0), roughness, SUN_BRDF_LIMIT) * ((1.0 - shadow) * highlight);
 	}
 	reflected += lampspecular;
+	reflected *= mirrored;
 
 	// how much of the bottom the water lets through, and the light it scatters back meanwhile
 	vec3 colour = water_colour(coords);
-	vec2 thickness = water_thickness(geonormal);
 	vec3 transmitted = vec3(1.0 - clamp(param[0].a, 0.0, 1.0));
 	float shore = 1.0;
 	if (thickness.x >= 0.0)
@@ -195,7 +380,19 @@ void water_surface(vec2 coords, vec3 wavenormal, float specularity, float roughn
 		transmitted = exp(-water_absorption(colour) * min(thickness.x, 1.0e3));
 		shore = smoothstep(0.0, WATER_SHORE_FADE + WATER_SHORE_FADE_DISTANCE * length(f_pos.xyz), thickness.y);
 	}
-	vec3 scattered = water_light(geonormal, skyoccl, shadow, cloudsun, lampdiffuse) * colour * (vec3(1.0) - transmitted);
+	vec3 light = water_light(geonormal, skyoccl, shadow, cloudsun, lampdiffuse);
+	vec3 scattered = light * colour * (vec3(1.0) - transmitted);
+	// white ice, the snow on it and the slush hide the water and give the light back by their own colour, darker when wet; they
+	// meet the shore as they are, without the fade of the water
+	float solid = clamp(cover.ice * max(cover.white, cover.snow) + cover.slush * 0.7, 0.0, 1.0);
+	if (solid > 0.0)
+	{
+		vec3 albedo = mix(mix(WATER_ICE_WHITE, WATER_ICE_SNOW, cover.snow), WATER_ICE_SLUSH, cover.slush / max(cover.slush + cover.ice, 1e-4));
+		albedo *= 1.0 - 0.3 * cover.wet * cover.ice;
+		scattered = mix(scattered, light * albedo, solid);
+		transmitted *= 1.0 - solid;
+		shore = mix(shore, 1.0, solid);
+	}
 
 	// blended over the bottom: alpha the share of it the surface hides, the colour what the surface adds divided by that share
 	float through = dot(transmitted, vec3(0.2126, 0.7152, 0.0722)) * (1.0 - fresnel);

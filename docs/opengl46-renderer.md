@@ -458,6 +458,17 @@ the diffuse texture adds its detail to the colour of the water. Nothing in the d
 | Entry | Default | Meaning |
 |---|---|---|
 | `gfx.water.realistic yes/no` | `no` | the water drawn as above; `no`: as before |
+| `gfx.water.ice no/simple/full` | `no` | the ice the weather lays on the water (see `weather.md`, *Ice on the water*), in both renderers. `simple`: an even sheet growing from the shores; `full`: broken into sheets, with the slush before the cover, the snow lying on the ice and the meltwater of a thaw. Read at the start |
+
+The ice is drawn by the same materials. Which kind of water a material is, it says with `param_water_kind`: `1` still (a pond,
+a lake), `2` slowly flowing (a canal, a lowland river), `3` fast flowing (a stream: ice at its banks only), a negative number
+water which never freezes (a warm outflow, a fountain). A material without the entry is taken as slowly flowing, so a river isn't
+frozen over by the first light frost as a pond is. Where the ice lies is worked out for each pixel: the shallows by the shore
+freeze first (by the depth of the water, where the frame has it, as above), the middle of a river last, nothing on the slope of a
+weir. Clear ice is a still dark mirror the bottom is seen through; white ice, the snow on it and the slush hide the water. Where
+the ice has closed a body of water all over, its ripples and, under the snow, its reflections of the scene aren't worked out: a
+frozen lake costs less than an open one. With `gfx.water.realistic no` the ice stills and whitens the water drawn the old way,
+without growing from the shores. With `gfx.water.ice no` the water is drawn exactly as before.
 
 ### Weather
 
