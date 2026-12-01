@@ -3181,7 +3181,7 @@ double constexpr SNOW_TRACK_DRIFT { 1.5 };
 
 } // namespace
 
-double TTrack::snow_at( double const Distance, double const Slack ) const {
+double TTrack::snow_unheated_at( double const Distance, double const Slack ) const {
 
     if( false == Global.physics_snow ) { return 0.0; }
     auto const &snow { simulation::Environment.weather().snow() };
@@ -3191,7 +3191,12 @@ double TTrack::snow_at( double const Distance, double const Slack ) const {
      && ( Distance <= m_snow.to + Slack ) };
     auto const since { snow.brought() - ( cleared ? m_snow.now : m_snow.before ) };
     auto const around { static_cast<double>( snow.depth() ) * ( 1.0 + SNOW_TRACK_DRIFT * static_cast<double>( snow.drift() ) ) };
-    auto const lying { std::clamp( since, 0.0, around ) };
+    return std::clamp( since, 0.0, around );
+}
+
+double TTrack::snow_at( double const Distance, double const Slack ) const {
+
+    auto const lying { snow_unheated_at( Distance, Slack ) };
     if( ( eType == tt_Switch ) && ( lying > 0.0 ) && ( Distance <= switch_blades() ) && switch_heated() ) {
         // along the heated blades no more than their heaters leave
         return std::min( lying, switch_snow() );

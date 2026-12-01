@@ -185,6 +185,8 @@ class sky_occlusion
 	{
 		TTrack const *track{nullptr};
 		float distance{0.f};
+		// m from the axis of the track across it, to the middle of the texel (stamp_tracks())
+		float across{0.f};
 	};
 	// what the thread is asked to do
 	struct raster_job
@@ -283,7 +285,7 @@ class sky_occlusion
 	void update_track_snow();
 	// writes the snow lying on the tracks into the texels of a slot; true when a texel changed
 	bool write_track_snow(std::size_t const Slot);
-	static float track_snow(track_ref const &Ref);
+	float track_snow(track_ref const &Ref) const;
 	std::size_t m_checkslot{0}; // the slot whose signature is checked next
 	// the part of the signatures made of the instances of a cell, worked out for a scene::node_state_version and a count of its
 	// instances. outside the editor an instance is shown or hidden only with the version changing, and isn't moved; reading every
