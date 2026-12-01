@@ -23,7 +23,7 @@ namespace
 {
 
 // places of the smoke at most, all sources together (48 bytes each, as many again for the draw); the sources past it get none
-std::uint32_t constexpr MAX_SMOKE_PLACES{1u << 19};
+std::uint32_t constexpr MAX_SMOKE_PLACES{1u << 21};
 // the origin of the smoke moves by whole steps when the camera gets this far from it
 double constexpr ORIGIN_STEP{256.0};
 double constexpr ORIGIN_REACH{1024.0};

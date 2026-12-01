@@ -27,9 +27,9 @@ TEST_CASE("snow wake: full in deep dry powder at speed, more the faster")
 	CHECK(snow_wake::strength({-30.0, 0.4, 1.f, 0.f}) == snow_wake::strength({30.0, 0.4, 1.f, 0.f}));
 	CHECK(snow_wake::rate_scale(30.0) > snow_wake::rate_scale(5.0));
 	CHECK(snow_wake::velocity_scale(30.0) > snow_wake::velocity_scale(5.0));
-	CHECK(snow_wake::carried_share(5.0) == 0.f);
+	CHECK(snow_wake::carried_share(3.0) == 0.f);
 	CHECK(snow_wake::carried_share(11.0) > 0.f);
-	CHECK(snow_wake::carried_share(30.0) == doctest::Approx(0.45f));
+	CHECK(snow_wake::carried_share(30.0) == doctest::Approx(0.6f));
 }
 
 TEST_CASE("snow wake: a source under each wheel set")
