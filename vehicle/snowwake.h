@@ -32,9 +32,9 @@ float strength(conditions const &Conditions);
 // and what the ones before it threw up: half of what lies there
 double lifted(double const Ahead, double const Beside);
 // what share of the velocity of the vehicle the particles born now get: the air it drags along carries the cloud after it.
-// none up to 20 km/h, a tenth at 40 km/h, most of 0.45 from 90 km/h: the rest leaves the cloud trailing behind the source
+// none up to 12 km/h, a sixth at 40 km/h, most of 0.6 from 80 km/h: the rest leaves the cloud trailing behind the source
 float carried_share(double const Speed);
-// what the spawn rate of a source is multiplied by: grows with the speed, three times the rate at 30 m/s
+// what the spawn rate of a source is multiplied by: grows with the speed, four times the rate from 32 m/s
 float rate_scale(double const Speed);
 // what the launch velocity of the particles is multiplied by: the faster the vehicle, the further the snow flies
 float velocity_scale(double const Speed);
