@@ -203,56 +203,6 @@ bool editor_mode::cursor_on_ground(glm::dvec3 &World)
     return true;
 }
 
-void editor_mode::orthophoto_hurry()
-{
-    if (false == m_orthophoto.enabled())
-        m_orthophoto.enabled(true);
-    // what the camera sees of the ground: rays through a grid over the screen to the terrain, or as far as the reach of the
-    // orthophoto along the ground where they don't meet it (the sky, the edge of the loaded terrain)
-    ImGuiIO const &io = ImGui::GetIO();
-    if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f)
-        return;
-    auto const inverse = glm::inverse(editor_mode::projection_matrix(io.DisplaySize.x / io.DisplaySize.y) * GfxRenderer->Camera_View_Matrix());
-    auto const camera{GfxRenderer->Camera_Position()};
-    double constexpr reach{2500.0};
-    glm::dvec2 low{camera.x, camera.z}, high{camera.x, camera.z};
-    for (int j = 0; j <= 6; ++j)
-        for (int i = 0; i <= 6; ++i)
-        {
-            glm::vec2 const ndc{i / 3.0f - 1.0f, j / 3.0f - 1.0f};
-            auto const point = [&](float const Depth) {
-                auto const clip = inverse * glm::vec4(ndc, Depth, 1.0f);
-                return glm::dvec3{glm::vec3{clip} / clip.w};
-            };
-            if (Global.EditorOrtho)
-            {
-                // the view straight down: the corners of the screen are where it reaches on the ground
-                auto const corner{camera + point(0.0f)};
-                low = glm::min(low, glm::dvec2{corner.x, corner.z});
-                high = glm::max(high, glm::dvec2{corner.x, corner.z});
-                continue;
-            }
-            auto direction = point(0.5f) - point(0.0f);
-            if (glm::length(direction) < 1e-9)
-                continue;
-            direction = glm::normalize(direction);
-            glm::dvec3 hit;
-            if (false == m_streamer.raycast(camera + point(0.0f), direction, reach, hit))
-            {
-                glm::dvec2 flat{direction.x, direction.z};
-                if (glm::length(flat) < 1e-6)
-                    continue;
-                flat = glm::normalize(flat) * reach;
-                hit = {camera.x + flat.x, 0.0, camera.z + flat.y};
-            }
-            low = glm::min(low, glm::dvec2{hit.x, hit.z});
-            high = glm::max(high, glm::dvec2{hit.x, hit.z});
-        }
-    auto const count{m_orthophoto.hurry(low, high, camera)};
-    ui()->set_status(count > 0 ? format(STR_C("Orthophoto: %zu tiles of the view downloaded first (Ctrl+~)"), count)
-                           : std::string{STR("Orthophoto: the view is all shown already (Ctrl+~)")});
-}
-
 void editor_mode::render_patches_ui()
 {
     auto const &patches = m_streamer.patches();

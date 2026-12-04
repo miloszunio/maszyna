@@ -16,8 +16,12 @@ Copyright (C) 2007-2014 Maciej Cierniak
 //#include <sys/types.h>
 //#include <sys/stat.h>
 #include <charconv>
+#include <mutex>
 #include <ranges>
 #include <format>
+#include <functional>
+#include <string_view>
+#include <unordered_set>
 //#ifndef WIN32
 //#include <unistd.h>
 //#endif
@@ -27,6 +31,7 @@ Copyright (C) 2007-2014 Maciej Cierniak
 //#endif
 
 #include "utilities/utilities.h"
+#include "utilities/lazyrandom.h"
 #include "utilities/Globals.h"
 #include "utilities/parser.h"
 #include "utilities/U8.h"
@@ -57,6 +62,33 @@ std::string Now()
 #endif
 }
 
+std::filesystem::path xdg_base_directory(char const *Variable, char const *Home, char const *Fallback)
+{
+	// as the spec has it: a variable which isn't set, is empty or holds a relative path counts as not set. absolute is
+	// said the way a posix system says it, so the answer is the same on every system the tests run on
+	if (Variable != nullptr && Variable[0] == '/')
+		return std::filesystem::path(Variable);
+	if (Home != nullptr && Home[0] != '\0')
+		return std::filesystem::path(Home) / Fallback;
+	return {};
+}
+
+std::filesystem::path xdg_config_folder(char const *Variable, char const *Home)
+{
+	auto const base{xdg_base_directory(Variable, Home, ".config")};
+	if (base.empty())
+		return {};
+	auto folder{base / "MaSzyna"};
+	if (Home != nullptr && Home[0] != '\0')
+	{
+		auto legacy{std::filesystem::path(Home) / ".config" / "MaSzyna"};
+		std::error_code error;
+		if (legacy != folder && false == std::filesystem::exists(folder, error) && std::filesystem::is_directory(legacy, error))
+			return legacy;
+	}
+	return folder;
+}
+
 std::filesystem::path user_config_path(const std::string &filename)
 {
 	namespace fs = std::filesystem;
@@ -67,8 +99,17 @@ std::filesystem::path user_config_path(const std::string &filename)
 	if (const char *home = std::getenv("HOME"))
 		return fs::path(home) / "Library" / "Application Support" / "MaSzyna" / filename;
 #else
-	if (const char *home = std::getenv("HOME"))
-		return fs::path(home) / ".config" / "MaSzyna" / filename;
+	if (auto const folder{xdg_config_folder(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"))}; false == folder.empty())
+	{
+		if (auto const wanted{xdg_base_directory(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"), ".config") / "MaSzyna"};
+		    folder != wanted)
+		{
+			// said once, so whoever set XDG_CONFIG_HOME knows why the settings aren't there
+			static std::once_flag told;
+			std::call_once(told, [&] { WriteLog(std::format("Settings kept in \"{}\", the folder of the earlier releases, since \"{}\" doesn't exist", folder.string(), wanted.string())); });
+		}
+		return folder / filename;
+	}
 #endif
 	return {}; // env var missing → caller falls back to CWD-relative filename
 }
@@ -83,10 +124,8 @@ std::filesystem::path user_cache_path(const std::string &filename)
 	if (const char *home = std::getenv("HOME"))
 		return fs::path(home) / "Library" / "Caches" / "MaSzyna" / filename;
 #else
-	if (const char *cache = std::getenv("XDG_CACHE_HOME"); cache != nullptr && *cache != '\0')
-		return fs::path(cache) / "MaSzyna" / filename;
-	if (const char *home = std::getenv("HOME"))
-		return fs::path(home) / ".cache" / "MaSzyna" / filename;
+	if (auto const base{xdg_base_directory(std::getenv("XDG_CACHE_HOME"), std::getenv("HOME"), ".cache")}; false == base.empty())
+		return base / "MaSzyna" / filename;
 #endif
 	return {};
 }
@@ -146,16 +185,41 @@ bool ClearFlag(int &Flag, int const Value)
 namespace
 {
 thread_local std::mt19937 *t_random_engine{nullptr}; // NOSONAR: randomness of the simulation, not of anything security-relevant
+thread_local lazy_random_engine *t_lazy_random_engine{nullptr}; // NOSONAR: randomness of the simulation, not of anything security-relevant
 
 std::mt19937 &random_engine() // NOSONAR: randomness of the simulation, not of anything security-relevant
 {
+	if (t_lazy_random_engine != nullptr)
+	{
+		if (false == t_lazy_random_engine->engine.has_value())
+		{
+			std::seed_seq seed{t_lazy_random_engine->seed[0], t_lazy_random_engine->seed[1]};
+			t_lazy_random_engine->engine.emplace(seed);
+		}
+		return *t_lazy_random_engine->engine;
+	}
 	return t_random_engine != nullptr ? *t_random_engine : Global.random_engine;
 }
 } // namespace
 
+void set_thread_lazy_random_engine(lazy_random_engine *Engine)
+{
+	t_lazy_random_engine = Engine;
+}
+
+lazy_random_engine *thread_lazy_random_engine()
+{
+	return t_lazy_random_engine;
+}
+
 void set_thread_random_engine(std::mt19937 *Engine) // NOSONAR: randomness of the simulation, not of anything security-relevant
 {
 	t_random_engine = Engine;
+}
+
+std::mt19937 *thread_random_engine() // NOSONAR: randomness of the simulation, not of anything security-relevant
+{
+	return t_random_engine;
 }
 
 double Random(double min, double max)
@@ -165,11 +229,11 @@ double Random(double min, double max)
 	return dist(random_engine());
 }
 
-int Random(int min, int max)
+int RandomInt(int min, int max)
 {
 	if (max < min) { std::swap(min, max); } // std::uniform_int_distribution requires min <= max (inverted bounds are UB)
 	std::uniform_int_distribution dist(min, max);
-	return dist(random_engine());
+	return dist(Global.local_random_engine);
 }
 
 std::uint64_t true_random_seed()
@@ -198,9 +262,18 @@ std::uint64_t true_random_seed()
 
 std::uint32_t seed_of(std::string const &Text)
 {
-	if (std::uint32_t number{}; std::from_chars(Text.data(), Text.data() + Text.size(), number).ec == std::errc{})
+	auto const *const end{Text.data() + Text.size()};
+	std::uint32_t number{};
+	auto const [last, error]{std::from_chars(Text.data(), end, number)};
+	if (error == std::errc{} && last == end)
 	{
 		return number;
+	}
+	if (error == std::errc{})
+	{
+		// digits with something after them are a word like any other, not the number in front of them: "4242abc"
+		// isn't seed 4242. said in the log, since whoever wrote it most likely meant a number
+		WriteLog(std::format("seed \"{}\" isn't a number, taken as a word", Text));
 	}
 	std::uint32_t hash{};
 	for (auto const character : Text)
@@ -208,6 +281,15 @@ std::uint32_t seed_of(std::string const &Text)
 		hash = hash * 31u + static_cast<std::uint32_t>(static_cast<unsigned char>(character));
 	}
 	return hash;
+}
+
+std::optional<std::uint32_t> seed_given(std::string const &Text)
+{
+	if (Text.empty())
+	{
+		return std::nullopt;
+	}
+	return seed_of(Text);
 }
 
 std::string generate_uuid_v4()
@@ -338,7 +420,7 @@ std::string ToUpper(std::string const &text)
 void win1250_to_ascii(std::string &Input)
 {
 
-	std::unordered_map<char, char> const charmap{{165, 'A'}, {198, 'C'}, {202, 'E'}, {163, 'L'}, {209, 'N'}, {211, 'O'}, {140, 'S'}, {143, 'Z'}, {175, 'Z'},
+	static std::unordered_map<char, char> const charmap{{165, 'A'}, {198, 'C'}, {202, 'E'}, {163, 'L'}, {209, 'N'}, {211, 'O'}, {140, 'S'}, {143, 'Z'}, {175, 'Z'},
 	                                             {185, 'a'}, {230, 'c'}, {234, 'e'}, {179, 'l'}, {241, 'n'}, {243, 'o'}, {156, 's'}, {159, 'z'}, {191, 'z'}};
 	std::unordered_map<char, char>::const_iterator lookup;
 	for (auto &input : Input)
@@ -472,9 +554,126 @@ void win1250_to_utf32(std::string const &Text, std::u32string &Output)
 	}
 }
 
+namespace
+{
+void append_utf8(std::string &Output, char32_t const Codepoint)
+{
+	if (Codepoint < 0x80)
+	{
+		Output += static_cast<char>(Codepoint);
+	}
+	else if (Codepoint < 0x800)
+	{
+		Output += static_cast<char>(0xC0 | (Codepoint >> 6));
+		Output += static_cast<char>(0x80 | (Codepoint & 0x3F));
+	}
+	else if (Codepoint < 0x10000)
+	{
+		Output += static_cast<char>(0xE0 | (Codepoint >> 12));
+		Output += static_cast<char>(0x80 | ((Codepoint >> 6) & 0x3F));
+		Output += static_cast<char>(0x80 | (Codepoint & 0x3F));
+	}
+	else
+	{
+		Output += static_cast<char>(0xF0 | (Codepoint >> 18));
+		Output += static_cast<char>(0x80 | ((Codepoint >> 12) & 0x3F));
+		Output += static_cast<char>(0x80 | ((Codepoint >> 6) & 0x3F));
+		Output += static_cast<char>(0x80 | (Codepoint & 0x3F));
+	}
+}
+} // namespace
+
+std::string data_text_to_utf8(std::string const &Text)
+{
+	if (std::ranges::all_of(Text, [](char const Character) { return static_cast<unsigned char>(Character) < 0x80; }))
+	{
+		return Text;
+	}
+	std::u32string codepoints;
+	// a text in windows-1250 can happen to be valid utf-8 as well: two capital letters with marks in a row, as the bytes
+	// D3 A3 of "WOLKA" with its marks, make a sequence of two bytes. such a pair decodes to a letter between U+0180 and
+	// U+07FF (cyrillic, greek and the like), which the texts of the data files, when they are in utf-8, don't have
+	if (utf8_to_utf32(Text, codepoints) && std::ranges::none_of(codepoints, [](char32_t const Codepoint) { return Codepoint >= 0x180 && Codepoint < 0x800; }))
+	{
+		return Text;
+	}
+	// the code page the data files are written in
+	win1250_to_utf32(Text, codepoints);
+	std::string output;
+	output.reserve(Text.size() + 8);
+	for (auto const codepoint : codepoints)
+	{
+		// the bytes the code page has no character for come as 0
+		append_utf8(output, codepoint != 0 ? codepoint : U'?');
+	}
+	return output;
+}
+
+std::string data_name_to_utf8(std::string const &Name, bool const Underscorestospaces)
+{
+	auto name{data_text_to_utf8(Name)};
+	// in utf-8 the bytes below 0x80 are characters of their own, never a part of another one
+	for (auto &character : name)
+	{
+		if (static_cast<unsigned char>(character) < 0x20 || (Underscorestospaces && character == '_'))
+		{
+			character = ' ';
+		}
+	}
+	return name;
+}
+
+namespace
+{
+// number of bytes of the character of a text in utf-8 which starts at given position; 1 for a byte which starts no valid sequence
+std::size_t utf8_character_size(std::string_view const Text, std::size_t const Position)
+{
+	auto const length{utf8_sequence_length(static_cast<std::byte>(Text[Position]))};
+	if (length < 2 || Position + length > Text.size())
+	{
+		return 1;
+	}
+	for (std::size_t offset = 1; offset < length; ++offset)
+	{
+		if ((static_cast<std::byte>(Text[Position + offset]) & std::byte{0xC0}) != std::byte{0x80})
+		{
+			return 1;
+		}
+	}
+	return length;
+}
+} // namespace
+
+std::size_t utf8_length(std::string_view const Text)
+{
+	std::size_t length{0};
+	for (std::size_t position = 0; position < Text.size(); position += utf8_character_size(Text, position))
+	{
+		++length;
+	}
+	return length;
+}
+
+std::string utf8_fit(std::string_view const Text, std::size_t const Width)
+{
+	std::size_t length{0};
+	std::size_t position{0};
+	while (position < Text.size() && length < Width)
+	{
+		position += utf8_character_size(Text, position);
+		++length;
+	}
+	std::string output{Text.substr(0, position)};
+	output.append(Width - length, ' ');
+	return output;
+}
+
 // Ra: tymczasowe rozwiązanie kwestii zagranicznych (czeskich) napisów
+// NOTE: the entry of 0xB1 (the plus-minus sign of windows-1250, left as it is) is written as its byte. written as the
+// character it took two bytes in the builds which keep the texts of the sources in utf-8 (GCC, Clang, MSVC with /utf-8),
+// and every entry after it was off by one
 char const charsetconversiontable[] = "E?,?\"_++?%S<STZZ?`'\"\".--??s>stzz"
-                                " ^^L$A|S^CS<--RZo+,l'uP.,as>L\"lz"
+                                " ^^L$A|S^CS<--RZo\xB1,l'uP.,as>L\"lz"
                                 "RAAAALCCCEEEEIIDDNNOOOOxRUUUUYTB"
                                 "raaaalccceeeeiiddnnoooo-ruuuuyt?";
 
@@ -560,6 +759,18 @@ struct cased_path
 	std::chrono::steady_clock::time_point checked{};
 };
 std::unordered_map<std::string, cased_path> cased_paths;
+// transparent hasher, so the names can be looked up with any string type without a temporary std::string
+struct cased_hash
+{
+	using is_transparent = void;
+	std::size_t operator()(std::string_view const Text) const noexcept { return std::hash<std::string_view>{}(Text); }
+};
+// the files found only in another case than asked for, counted once each by the name asked for
+std::unordered_set<std::string, cased_hash, std::equal_to<>> &cased_reported()
+{
+	static std::unordered_set<std::string, cased_hash, std::equal_to<>> reported;
+	return reported;
+}
 
 // the names in the folder into Cached by their lowercase, with the time the folder was changed and the time they were read. a named
 // function rather than a lambda capturing Cached, which Sonar takes for a reference to null (S2259)
@@ -668,7 +879,11 @@ bool cased_folder_path(std::string const &Folder, std::string &Cased)
 } // namespace
 #endif
 
-std::string FileCased(std::filesystem::path const &Filename)
+namespace
+{
+
+// FileCased(), the file found only in another case counted, and written to the log on request, when Report
+std::string file_cased(std::filesystem::path const &Filename, [[maybe_unused]] bool const Report)
 {
 	std::error_code error;
 	if (std::filesystem::exists(Filename, error))
@@ -699,6 +914,7 @@ std::string FileCased(std::filesystem::path const &Filename)
 	if (file.empty())
 		return {};
 	std::string cased;
+	auto const asked{folder + file};
 	{
 		std::scoped_lock const lock{cased_mutex};
 		if (false == cased_folder_path(folder, cased))
@@ -708,14 +924,73 @@ std::string FileCased(std::filesystem::path const &Filename)
 			return {};
 		cased += name;
 	}
-	return std::filesystem::exists(cased, error) ? cased : std::string{};
+	if (false == std::filesystem::exists(cased, error))
+		return {};
+	if (Report && (cased != asked))
+	{
+		// counted once it's known to be there, and written to the log outside of the lock
+		bool first{false};
+		{
+			std::scoped_lock const lock{cased_mutex};
+			first = cased_reported().insert(asked).second;
+		}
+		// the parser asks for the names in lowercase, so these are mostly the files not named in lowercase on the disk. as they load
+		// fine, each is written to the log only on request (logs.filecase); their count is, at the closing (LogFilesInAnotherCase())
+		if (first && Global.FileCaseLog)
+			WriteLog("File \"" + asked + "\" is \"" + cased + "\" on disk, in another case", logtype::file);
+	}
+	return cased;
 #endif
+}
+
+// FileOnDiskToWrite(), the file found only in another case counted and logged as by file_cased() when Report; the folders never are
+std::string on_disk_to_write(std::string const &Filename, bool const Report)
+{
+	if (auto const cased{file_cased(Filename, Report)}; false == cased.empty())
+		return cased;
+	// a new file: its folder as it's named on the disk, or the nearest one on the way to it which is there, the rest as given
+	auto const split{Filename.find_last_of("/\\")};
+	if ((split == std::string::npos) || (split == 0))
+		return Filename;
+	return on_disk_to_write(Filename.substr(0, split), false) + '/' + Filename.substr(split + 1);
+}
+
+} // namespace
+
+std::string FileCased(std::filesystem::path const &Filename)
+{
+	return file_cased(Filename, true);
 }
 
 std::string FileOnDisk(std::string const &Filename)
 {
 	auto cased{FileCased(Filename)};
 	return cased.empty() ? Filename : cased;
+}
+
+std::string FileOnDiskToWrite(std::string const &Filename)
+{
+	return on_disk_to_write(Filename, true);
+}
+
+std::size_t FilesInAnotherCase()
+{
+#ifdef _WIN32
+	return 0;
+#else
+	std::scoped_lock const lock{cased_mutex};
+	return cased_reported().size();
+#endif
+}
+
+void LogFilesInAnotherCase()
+{
+	auto const count{FilesInAnotherCase()};
+	if (count == 0)
+		return;
+	WriteLog(std::format("Names asked for and found on disk only in another case: {}{}", count,
+	                     Global.FileCaseLog ? ", each logged above" : " (\"logs.filecase yes\" in eu07.ini logs each)"),
+	         logtype::file);
 }
 
 std::string FileStemOnDisk(std::string const &Folder, std::string const &Name, std::vector<std::string> const &Extensions)

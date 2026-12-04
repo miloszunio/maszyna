@@ -134,9 +134,9 @@ public:
 private:
 	movement_scheme m_movement{movement_scheme::wsad};
 	orthophoto_settings m_orthophoto;
+	camera_settings m_camera;
 	std::map<std::string, std::pair<double, double>> m_orthophoto_origins;
 	std::vector<wms_layer> m_wms_layers;
-	camera_settings m_camera;
 	double m_platform_edge{1.725};
 	double m_signal_offset{2.25};
 	int m_signal_plate_look{1};

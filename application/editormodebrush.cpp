@@ -20,9 +20,12 @@ http://mozilla.org/MPL/2.0/.
 #include "simulation/simulation.h"
 #include "utilities/translation.h"
 
+#include <algorithm>
+#include <memory>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 namespace
 {
@@ -79,7 +82,7 @@ void editor_mode::brush_press()
 {
 	mouseHold = true;
 	m_brush_has_last = false;
-	m_brush_taken.clear();
+	m_brush_done = {};
 	m_brush_cancelled = false;
 	m_brush_history_mark = m_history.size();
 	if (brush_puts_surface())
@@ -88,7 +91,7 @@ void editor_mode::brush_press()
 		return;
 	}
 	auto const &settings{ui()->brush()};
-	if (settings.way != brush_object_list::kind::single && settings.stroke == brush_object_list::shape::line)
+	if (settings.way != brush_object_list::kind::single && settings.stroke == brush_object_list::shape::along_line)
 	{
 		// a point of the line, read once the renderer has the depth under the cursor
 		GfxRenderer->Pick_Node_Callback([this](scene::basic_node * /*node*/) { brush_line_point(); });
@@ -96,13 +99,10 @@ void editor_mode::brush_press()
 	}
 	if (settings.way != brush_object_list::kind::single)
 	{
-		// one step of the history for the whole stroke, the models added to it as they're put
-		trim_history();
-		EditorSnapshot stroke;
-		stroke.action = EditorSnapshot::Action::Array;
-		m_history.push_back(std::move(stroke));
-		g_redo.clear();
+		// one step of the history for the whole stroke, made when its first model is put (brush_step()): a press which puts
+		// nothing, on the sky or with no model chosen, leaves the history and the steps to redo as they were
 		m_brush_stroke = true;
+		m_brush_step = 0;
 		return;
 	}
 	// the point is read once the renderer has the depth under the cursor of the press
@@ -134,8 +134,15 @@ void editor_mode::brush_dab()
 {
 	// picks are resolved a few frames later; drop the ones queued before the button went up, or for a press that turned out
 	// to belong to the UI
-	if (false == mouseHold || false == m_brush_stroke || false == viewport_click() || m_history.empty())
+	if (false == mouseHold || false == m_brush_stroke || false == viewport_click())
 		return;
+	// the step the stroke fills is gone from the history (taken back, or pushed out by the steps made since): the stroke is over
+	if (m_brush_step != 0 && brush_step(false) == nullptr)
+	{
+		m_brush_stroke = false;
+		m_brush_step = 0;
+		return;
+	}
 	glm::dvec3 centre;
 	if (false == brush_ground(centre))
 		return;
@@ -145,23 +152,67 @@ void editor_mode::brush_dab()
 		return;
 	oldPos = centre;
 	m_brush_has_last = true;
-	auto &stroke{m_history.back()};
-	auto const points{scatter::dab({centre.x, centre.z}, settings, m_brush_taken, m_brush_random)};
-	if (static_cast<int>(points.size()) >= scatter::dab_most)
+	// the dab goes to what the stroke has done: its circle isn't filled again, and its places are taken whether a model stands
+	// there or failed, so it isn't tried there on every move. the uniform fill is also told of the models which stand there
+	// already: its grid is fixed to the world, and a second stroke over the same ground would put every model again
+	std::vector<glm::dvec2> standing;
+	if (settings.mode == scatter::fill::uniform)
+		standing = brush_standing({centre.x, centre.z}, std::max(0.1, settings.radius) + std::max(0.05, settings.spacing));
+	auto const points{scatter::dab({centre.x, centre.z}, settings, m_brush_done, m_brush_random, standing)};
+	if (auto const cut_short{settings.mode != scatter::fill::uniform && scatter::dab_wanted(settings) > scatter::dab_most}; cut_short || static_cast<int>(points.size()) >= scatter::dab_most)
 		ui()->set_status(format(STR_C("Brush: a dab puts %d models at most; widen the spacing or narrow the circle for the rest"), scatter::dab_most));
 	for (auto const &point : points)
 	{
 		auto *model{place_brush_model({point.x, brush_height(point, centre.y), point.y})};
-		// the place is taken either way, so a model which failed isn't tried there on every move
-		m_brush_taken.push_back(point);
 		if (model == nullptr)
+			continue;
+		// the step of the stroke is looked up by its serial for each model, never taken for the last one of the history: a
+		// step another key pushed while the button is held (Del) doesn't get the models of the stroke
+		auto *stroke{brush_step(true)};
+		// there is one: a stroke whose step is gone ended before the dab, and a step is made with the first model otherwise
+		if (stroke == nullptr)
 			continue;
 		EditorSnapshot::array_copy copy;
 		copy.model = model;
 		copy.uuid = model->uuid;
-		stroke.layer = model->layer();
-		stroke.copies.push_back(std::move(copy));
+		stroke->layer = model->layer();
+		stroke->copies.push_back(std::move(copy));
 	}
+}
+
+editor_mode::EditorSnapshot *editor_mode::brush_step(bool const Make)
+{
+	if (m_brush_step != 0)
+	{
+		// from the end: the step of the stroke is the last one, or among the last
+		auto const found{std::ranges::find_if(m_history.rbegin(), m_history.rend(), [this](EditorSnapshot const &Step) { return Step.serial == m_brush_step; })};
+		// none when the step is gone from the history (taken back, or pushed out by the steps made since): brush_dab() ends the
+		// stroke then, before the models of the dab
+		return found != m_history.rend() ? std::to_address(found) : nullptr;
+	}
+	if (false == Make)
+		return nullptr;
+	trim_history();
+	EditorSnapshot stroke;
+	stroke.action = EditorSnapshot::Action::Array;
+	m_brush_step = stroke.serial;
+	m_history.push_back(std::move(stroke));
+	g_redo.clear();
+	return &m_history.back();
+}
+
+std::vector<glm::dvec2> editor_mode::brush_standing(glm::dvec2 const &Centre, double const Reach) const
+{
+	std::vector<glm::dvec2> standing;
+	for (auto const *model : simulation::Instances.sequence())
+	{
+		if (model == nullptr)
+			continue;
+		auto const &at{model->location()};
+		if (glm::dvec2 const place{at.x, at.z}; glm::distance(place, Centre) <= Reach)
+			standing.push_back(place);
+	}
+	return standing;
 }
 
 void editor_mode::end_brush_stroke()
@@ -169,25 +220,21 @@ void editor_mode::end_brush_stroke()
 	if (false == m_brush_stroke)
 		return;
 	m_brush_stroke = false;
-	if (m_history.empty() || m_history.back().action != EditorSnapshot::Action::Array)
+	// nothing put: the stroke made no step; or its step is gone from the history already
+	auto const *step{brush_step(false)};
+	m_brush_step = 0;
+	if (step == nullptr)
 		return;
-	auto const count{m_history.back().copies.size()};
-	if (count == 0)
-	{
-		// nothing put: no empty step in the history
-		m_history.pop_back();
-		return;
-	}
-	ui()->set_status(format(STR_C("Brush: %zu models put; Ctrl+Z takes the whole stroke back"), count));
+	ui()->set_status(format(STR_C("Brush: %zu models put; Ctrl+Z takes the whole stroke back"), step->copies.size()));
 }
 
-bool editor_mode::brush_on_line()
+bool editor_mode::brush_on_line() const
 {
 	if (ui()->mode() != nodebank_panel::BRUSH)
 		return false;
 	auto const &settings{ui()->brush()};
 	if (settings.what == brush_object_list::target::models)
-		return settings.way == brush_object_list::kind::multi && settings.stroke == brush_object_list::shape::line;
+		return settings.way == brush_object_list::kind::multi && settings.stroke == brush_object_list::shape::along_line;
 	// the 3D grass along a path clicked takes the same keys
 	return brush_grass_path();
 }
@@ -197,8 +244,12 @@ void editor_mode::brush_line_point()
 	if (false == viewport_click())
 		return;
 	glm::dvec3 at;
-	if (brush_ground(at))
-		m_brush_line.push_back(at);
+	if (false == brush_ground(at))
+		return;
+	// a double-click on the last point gives it twice: one is enough
+	if (false == m_brush_line.empty() && glm::distance(glm::dvec2{at.x, at.z}, glm::dvec2{m_brush_line.back().x, m_brush_line.back().z}) < 0.1)
+		return;
+	m_brush_line.push_back(at);
 }
 
 void editor_mode::brush_line_finish()
@@ -295,6 +346,7 @@ void editor_mode::draw_brush_circle(glm::dvec3 const &Centre, double const Radiu
 	screen_projection const view;
 	auto *drawlist{ImGui::GetBackgroundDrawList(ImGui::GetMainViewport())};
 	auto const ground = [this, &Centre](double const X, double const Z) { return glm::dvec3{X, brush_height({X, Z}, Centre.y) + 0.05, Z}; };
+	// the circle, laid on the ground
 	int constexpr pieces{64};
 	auto const radius{std::max(0.1, Radius)};
 	auto previous{ground(Centre.x + radius, Centre.z)};
@@ -331,7 +383,7 @@ void editor_mode::draw_brush_cursor()
 	}
 	auto const &settings{ui()->brush()};
 	auto const many{settings.way == brush_object_list::kind::multi};
-	auto const on_line{many && settings.stroke == brush_object_list::shape::line};
+	auto const on_line{many && settings.stroke == brush_object_list::shape::along_line};
 	glm::dvec3 centre;
 	auto const on_ground{brush_ground(centre)};
 	if (on_line)

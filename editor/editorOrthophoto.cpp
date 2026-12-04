@@ -63,12 +63,6 @@ double steady_seconds()
 
 } // namespace
 
-bool editor_http_get(std::string const &Url, std::vector<std::uint8_t> &Out, std::string &Error)
-{
-	thread_local http_client client;
-	return client.get(Url, Out, Error, []() { return false; });
-}
-
 namespace
 {
 
@@ -688,7 +682,7 @@ std::string xml_element(std::string const &Xml, std::string const &Tag, std::siz
 
 } // namespace
 
-editor_orthophoto::service_info editor_orthophoto::describe(std::string const &Service)
+editor_orthophoto::service_info editor_orthophoto::describe(std::string const &Service, std::function<bool()> const &Stop)
 {
 	service_info info;
 	auto url{Service};
@@ -700,8 +694,10 @@ editor_orthophoto::service_info editor_orthophoto::describe(std::string const &S
 	// a few tries, the services drop connections and time out now and then
 	std::vector<std::uint8_t> data;
 	auto read{false};
-	for (int attempt = 0; attempt < 3 && false == read; ++attempt)
-		read = editor_http_get(url, data, info.error);
+	stop_check const stopping{Stop ? Stop : stop_check{[]() { return false; }}};
+	thread_local http_client client;
+	for (int attempt = 0; attempt < 3 && false == read && false == stopping(); ++attempt)
+		read = client.get(url, data, info.error, stopping);
 	if (false == read)
 		return info;
 	info.error.clear();
@@ -743,11 +739,8 @@ editor_orthophoto::service_info editor_orthophoto::describe(std::string const &S
 
 bool editor_orthophoto::can_download()
 {
-#if defined(_WIN32) || defined(EU07_WITH_CURL)
-	return true;
-#else
-	return false;
-#endif
+	// on Linux, whether the system has libcurl as well
+	return editor_http::available();
 }
 
 std::string editor_orthophoto::cache_directory()
@@ -944,23 +937,13 @@ void editor_orthophoto::ground_arrived()
 	}
 }
 
-bool editor_orthophoto::on_ground(tile_key const &Key)
+bool editor_orthophoto::waits_for_ground(tile_key const &Key) const
 {
-	if (!m_cover)
-		return true;
+	// a tile laid out already stays, sampled again when its ground comes (ground_came)
+	if (!m_coming || m_tiles.contains(Key))
+		return false;
 	glm::dvec2 const corner = tile_corner(Key);
-	auto const ground{m_cover(corner - glm::dvec2{tile_size}, corner)};
-	auto const found{m_tiles.find(Key)};
-	if (false == ground.has_value())
-		return found != m_tiles.end(); // the ground still coming: a tile laid out already stays, a new one waits for it
-	if (*ground)
-		return true;
-	if (found != m_tiles.end())
-	{
-		release_tile(found->second);
-		m_tiles.erase(found);
-	}
-	return false;
+	return m_coming(corner - glm::dvec2{tile_size}, corner);
 }
 
 bool editor_orthophoto::ground_came(tile_key const &Key, tile const &Tile) const
@@ -1064,6 +1047,20 @@ editor_orthophoto::statistics editor_orthophoto::stats() const
 	for (auto const &entry : m_tiles)
 		count(entry.second);
 	return out;
+}
+
+int editor_orthophoto::first_level(tile const &Tile, int const Level)
+{
+	// a tile showing nothing yet takes the standard image first, from the disk cache at once mostly: the 4K one comes from a slow
+	// service a few at a time, the tiles around the camera stayed blank meanwhile though their standard images lay on the disk
+	if (Level > standard_pixels && Tile.level < standard_pixels)
+		return standard_pixels;
+	return Level;
+}
+
+bool editor_orthophoto::outside_area(tile_key const &Key) const
+{
+	return false == m_area.empty() && 0 == m_area_tiles.count(Key);
 }
 
 int editor_orthophoto::level_for(int Distance, bool Hires)
@@ -1342,9 +1339,17 @@ void editor_orthophoto::sample_ground(tile_key const &Key, tile &Tile)
 	// the points the ground didn't answer: the ground coming there later (the terrain loaded after the imagery, which comes from the
 	// disk cache at once) has the tile sampled again, rather than left at the heights filled in or guessed now
 	Tile.unanswered.clear();
+	auto const columns{static_cast<std::size_t>(samples)};
 	for (std::size_t index = 0; index < heights.size(); ++index)
-		if (heights[index] == no_height)
-			Tile.unanswered.push_back(static_cast<std::uint16_t>(index));
+	{
+		if (heights[index] != no_height)
+			continue;
+		// in the scene the heights come from the triangles, and a steep spot (a wall, a quarry face) gives none: where the heightmap
+		// terrain answers the point, its ground is there already, and ground_came() would find it again on every chunk that comes
+		if (double y; surface && m_height && m_height(corner.x - static_cast<double>(index % columns) * step, corner.y - static_cast<double>(index / columns) * step, y))
+			continue;
+		Tile.unanswered.push_back(static_cast<std::uint16_t>(index));
+	}
 
 	// holes (places without ground) take the average of their neighbours, spreading inwards
 	std::size_t missing = Tile.unanswered.size();
@@ -1672,7 +1677,7 @@ void editor_orthophoto::update(glm::dvec3 const &Camera)
 		{
 			tile_key const key{centre.first + dx, centre.second + dy};
 			// outside the download area: nothing asked for, nothing shown
-			if (false == m_area.empty() && 0 == m_area_tiles.count(key))
+			if (outside_area(key))
 			{
 				if (auto const found{m_tiles.find(key)}; found != m_tiles.end())
 				{
@@ -1681,16 +1686,12 @@ void editor_orthophoto::update(glm::dvec3 const &Camera)
 				}
 				continue;
 			}
-			if (false == on_ground(key))
+			if (waits_for_ground(key))
 				continue;
 			tile &t = m_tiles[key];
 			if (!in_service_area(key.first, key.second))
 				t.empty = true;
-			int level = level_for(std::max(std::abs(dx), std::abs(dy)), m_config.hires);
-			// a tile showing nothing yet takes the standard image first, from the disk cache at once mostly: the 4K one comes from a slow
-			// service a few at a time, the tiles around the camera stayed blank meanwhile though their standard images lay on the disk
-			if (level > standard_pixels && t.level < standard_pixels)
-				level = standard_pixels;
+			int const level = first_level(t, level_for(std::max(std::abs(dx), std::abs(dy)), m_config.hires));
 			if (t.empty || (t.level == level && t.alpha == m_alpha) || (t.requested == level && t.requested_alpha == m_alpha) || now < t.retry_at)
 				continue;
 			schedule(key, t, level, m_alpha);
@@ -1757,7 +1758,7 @@ void editor_orthophoto::worker()
 						continue;
 					long long const dx = it->key.first - m_focus.first;
 					long long const dy = it->key.second - m_focus.second;
-					// the tiles hurried (Ctrl+Tab) before all the others, the nearest of them first
+					// the tiles hurried (Ctrl+~) before all the others, the nearest of them first
 					long long const d = dx * dx + dy * dy - (m_urgent.count(it->key) > 0 ? (1LL << 40) : 0LL);
 					if (d < bestdistance)
 					{
@@ -2073,6 +2074,26 @@ bool editor_orthophoto::sample(glm::dvec2 const &Min, glm::dvec2 const &Max, dou
 	return any;
 }
 
+bool editor_orthophoto::hurry_tile(tile_key const &Key, int const Distance)
+{
+	// as update() does: nothing asked for outside the download area, nor outside the area the service covers, where the requests
+	// can't be answered
+	if (outside_area(Key))
+		return false;
+	auto &t{m_tiles[Key]};
+	if (false == in_service_area(Key.first, Key.second))
+		t.empty = true;
+	if (t.empty)
+		return false;
+	auto const level{first_level(t, level_for(Distance, m_config.hires))};
+	t.retry_at = 0.0;
+	if (t.level == level && t.alpha == m_alpha)
+		return false; // already shown as it should be
+	if (false == (t.requested == level && t.requested_alpha == m_alpha))
+		schedule(Key, t, level, m_alpha);
+	return true;
+}
+
 std::size_t editor_orthophoto::hurry(glm::dvec2 const &Min, glm::dvec2 const &Max, glm::dvec3 const &Camera)
 {
 	if (false == m_enabled)
@@ -2083,35 +2104,22 @@ std::size_t editor_orthophoto::hurry(glm::dvec2 const &Min, glm::dvec2 const &Ma
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_focus = m_camera_tile;
 	}
-	auto const a{to_puwg(Min)}, b{to_puwg(Max)};
-	auto const low{glm::min(a, b)}, high{glm::max(a, b)};
-	tile_key const first{static_cast<int>(std::floor(low.x / tile_size)), static_cast<int>(std::floor(low.y / tile_size))};
-	tile_key const last{static_cast<int>(std::floor(high.x / tile_size)), static_cast<int>(std::floor(high.y / tile_size))};
+	auto const a{camera_tile(glm::dvec3{Min.x, 0.0, Min.y})};
+	auto const b{camera_tile(glm::dvec3{Max.x, 0.0, Max.y})};
+	tile_key const first{std::min(a.first, b.first), std::min(a.second, b.second)};
+	tile_key const last{std::max(a.first, b.first), std::max(a.second, b.second)};
 	auto const centre{m_camera_tile};
 	int const radius = m_config.radius;
-	std::size_t count{0};
 	std::vector<tile_key> keys;
 	for (int y = first.second; y <= last.second; ++y)
 		for (int x = first.first; x <= last.first; ++x)
 		{
 			tile_key const key{x, y};
 			auto const distance{std::max(std::abs(x - centre.first), std::abs(y - centre.second))};
-			if (distance > radius || (false == m_area.empty() && 0 == m_area_tiles.count(key)) || false == on_ground(key))
-				continue;
-			auto &t{m_tiles[key]};
-			if (t.empty)
-				continue;
-			int level = level_for(distance, m_config.hires);
-			if (level > standard_pixels && t.level < standard_pixels)
-				level = standard_pixels;
-			t.retry_at = 0.0;
-			if (t.level == level && t.alpha == m_alpha)
-				continue; // already shown as it should be
-			keys.push_back(key);
-			if (false == (t.requested == level && t.requested_alpha == m_alpha))
-				schedule(key, t, level, m_alpha);
-			++count;
+			if (distance <= radius && hurry_tile(key, distance))
+				keys.push_back(key);
 		}
+	auto const count{keys.size()};
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_urgent.clear();

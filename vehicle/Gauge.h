@@ -47,14 +47,18 @@ public:
     void Load(cParser &Parser, TDynamicObject const *Owner, double const mul = 1.0);
     bool UpdateValue( float fNewDesired );
     bool UpdateValue( float fNewDesired, std::optional<sound_source> &Fallbacksound );
+    // sets a multi-position switch of Positions positions, turned on past its last position to the first one (Forward)
+    // or back past the first one to the last, to the position at fNewDesired. A knob which turns all the way round
+    // turns on the same way, others jump there; either way the position reached sounds
+    void UpdateValueWrapped( float fNewDesired, bool Forward, int Positions, std::optional<sound_source> &Fallbacksound );
     void PutValue(float fNewDesired);
     float GetValue() const;
     float GetDesiredValue() const;
     void Update( bool const Power = true );
-    void AssignFloat(float *fValue);
-    void AssignDouble(double *dValue);
-    void AssignInt(int *iValue);
-    void AssignBool(bool *bValue);
+    void AssignFloat(float const *fValue);
+    void AssignDouble(double const *dValue);
+    void AssignInt(int const *iValue);
+    void AssignBool(bool const *bValue);
     void UpdateValue();
     void AssignState( bool const *State );
     // copies of the control animated along with it, from its definitions marked duplicate: yes
@@ -138,10 +142,10 @@ private:
     char m_datatype { '\0' }; // typ zmiennej parametru: f-float, d-double, i-int, b-bool; none until one is assigned
     union {
         // wskaźnik na parametr pokazywany przez animację
-        float *fData;
-        double *dData { nullptr };
-        int *iData;
-        bool *bData;
+        float const *fData;
+        double const *dData { nullptr };
+        int const *iData;
+        bool const *bData;
     };
     bool m_state { false }; // visibility of the control's submodel(s); false : default, true: active
     bool const *m_stateinput { nullptr }; // bound variable determining visibility of the control's submodel(s)

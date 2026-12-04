@@ -17,6 +17,7 @@ http://mozilla.org/MPL/2.0/.
 #include "vehicle/Gauge.h"
 #include "vehicle/gaugepositions.h"
 #include "vehicle/gaugeduplicates.h"
+#include "vehicle/gaugewrap.h"
 #include "utilities/parser.h"
 #include "model/Model3d.h"
 #include "vehicle/DynObj.h"
@@ -211,15 +212,15 @@ void TGauge::Load( cParser &Parser, TDynamicObject const *Owner, double const mu
     m_sourcemodel = nullptr;
     std::array<TModel3d *, 2> sources { Owner->mdKabina, Owner->mdLowPolyInt };
     for( auto const *source : sources ) {
-        if( source != nullptr
-         && ( submodel = source->GetFromName( submodelname ) ) != nullptr ) {
-            // got what we wanted, bail out
-            m_sourcemodel = source;
-            break;
+        if( source == nullptr ) {
+            continue;
         }
-        // there's a possibility the default submodel was named with _off suffix
-        if( source != nullptr
-         && ( submodel = source->GetFromName( submodelname + "_off" ) ) != nullptr ) {
+        submodel = source->GetFromName( submodelname );
+        if( submodel == nullptr ) {
+            // there's a possibility the default submodel was named with _off suffix
+            submodel = source->GetFromName( submodelname + "_off" );
+        }
+        if( submodel != nullptr ) {
             // got what we wanted, bail out
             m_sourcemodel = source;
             break;
@@ -231,8 +232,11 @@ void TGauge::Load( cParser &Parser, TDynamicObject const *Owner, double const mu
     // see if we can locate optional submodel for active state, with _on suffix
     TSubModel *submodelon { nullptr };
     for( auto const *source : sources ) {
-        if( source != nullptr
-         && ( submodelon = source->GetFromName( submodelname + "_on" ) ) != nullptr ) {
+        if( source == nullptr ) {
+            continue;
+        }
+        submodelon = source->GetFromName( submodelname + "_on" );
+        if( submodelon != nullptr ) {
             // got what we wanted, bail out
             break;
         }
@@ -398,6 +402,26 @@ TGauge::UpdateValue( float fNewDesired ) {
     return false; // no suitable sound was found
 }
 
+void
+TGauge::UpdateValueWrapped( float const fNewDesired, bool const Forward, int const Positions, std::optional<sound_source> &Fallbacksound ) {
+
+    if( auto const turn { (
+            m_animation == TGaugeAnimation::gt_Rotate && false == m_interpolatescale && m_scaletable.empty() ?
+                gauge_wrap::full_turn( m_scale, Positions ) :
+                std::nullopt ) };
+        turn.has_value() ) {
+        // the knob stands the same one turn earlier (later), from there it turns on to the new position
+        // rather than all the way back, sounding the position it reaches
+        m_value = gauge_wrap::turned_round( m_value, *turn, Forward );
+        m_targetvalue = gauge_wrap::turned_round( m_targetvalue, *turn, Forward );
+        UpdateValue( fNewDesired, Fallbacksound );
+        return;
+    }
+    // a switch that doesn't turn all the way round jumps to the new position, which still sounds
+    UpdateValue( fNewDesired, Fallbacksound );
+    m_value = m_targetvalue;
+}
+
 void TGauge::PutValue(float fNewDesired)
 { // McZapkie-281102: natychmiastowe wpisanie wartosci
     m_targetvalue = fNewDesired;
@@ -485,25 +509,25 @@ TGauge TGauge::MirrorCopy() const {
     return mirror;
 }
 
-void TGauge::AssignFloat(float *fValue)
+void TGauge::AssignFloat(float const *fValue)
 {
     m_datatype = 'f';
     fData = fValue;
 };
 
-void TGauge::AssignDouble(double *dValue)
+void TGauge::AssignDouble(double const *dValue)
 {
     m_datatype = 'd';
     dData = dValue;
 };
 
-void TGauge::AssignInt(int *iValue)
+void TGauge::AssignInt(int const *iValue)
 {
     m_datatype = 'i';
     iData = iValue;
 };
 
-void TGauge::AssignBool(bool *bValue)
+void TGauge::AssignBool(bool const *bValue)
 {
     m_datatype = 'b';
     bData = bValue;

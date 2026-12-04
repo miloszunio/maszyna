@@ -33,6 +33,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Logs.h"
 #include "utilities/asciiname.h"
 #include "rendering/renderer.h"
+#include "physics/vehicle.h"
 
 #include <format>
 
@@ -2345,7 +2346,7 @@ void trail_switch( TTrack &Track, int const i, TDynamicObject const *o ) {
     Track.Switch(i); // jeśli się tu nie przełączy, to każdy pojazd powtórzy event rozrprucia
     if( Track.SwitchExtension->m_movablenose && o != nullptr ) {
         // the wheels can't push the nose of the frog over, the vehicle runs off the rails at it
-        o->MoverParameters->Derail( TRAILED_SWITCH );
+        o->physics->Derail( TRAILED_SWITCH );
     }
 }
 

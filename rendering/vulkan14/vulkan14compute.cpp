@@ -92,22 +92,40 @@ std::vector<VkDescriptorSetLayoutBinding> reflect_bindings(std::vector<std::uint
 			}
 			break;
 		case op_type_sampler:
-			types[op[1]] = {opcode, 0, 0, 0};
+			if (count >= 2)
+			{
+				types[op[1]] = {opcode, 0, 0, 0};
+			}
 			break;
 		case op_type_sampled_image:
-			types[op[1]] = {opcode, op[2], 0, 0};
+			if (count >= 3)
+			{
+				types[op[1]] = {opcode, op[2], 0, 0};
+			}
 			break;
 		case op_type_array:
-			types[op[1]] = {opcode, op[2], op[3], 0};
+			if (count >= 4)
+			{
+				types[op[1]] = {opcode, op[2], op[3], 0};
+			}
 			break;
 		case op_type_runtime_array:
-			types[op[1]] = {opcode, op[2], 0, 0};
+			if (count >= 3)
+			{
+				types[op[1]] = {opcode, op[2], 0, 0};
+			}
 			break;
 		case op_type_struct:
-			types[op[1]] = {opcode, 0, 0, 0};
+			if (count >= 2)
+			{
+				types[op[1]] = {opcode, 0, 0, 0};
+			}
 			break;
 		case op_type_pointer:
-			types[op[1]] = {opcode, op[3], op[2], 0};
+			if (count >= 4)
+			{
+				types[op[1]] = {opcode, op[3], op[2], 0};
+			}
 			break;
 		case op_variable:
 			if (count >= 4)
@@ -192,7 +210,8 @@ std::vector<VkDescriptorSetLayoutBinding> reflect_bindings(std::vector<std::uint
 	return bindings;
 }
 
-bool compute_kernel::create(VkDevice Device, pipeline_library &Pipelines, std::shared_ptr<shader_code const> const &Shader, VkDescriptorSetLayout Passlayout, std::vector<std::uint32_t> const &Specialization, std::string const &Name)
+bool compute_kernel::create(VkDevice Device, pipeline_library &Pipelines, std::shared_ptr<shader_code const> const &Shader, VkDescriptorSetLayout Passlayout, std::vector<std::uint32_t> const &Specialization, std::string const &Name,
+                            PipelineGuard const Guard)
 {
 	m_name = Name;
 	auto const bindings{reflect_bindings(Shader->spirv, COMPUTE_PUSH_SET, VK_SHADER_STAGE_COMPUTE_BIT)};
@@ -225,7 +244,7 @@ bool compute_kernel::create(VkDevice Device, pipeline_library &Pipelines, std::s
 	{
 		return false;
 	}
-	m_pipeline = Pipelines.compute(Shader, m_layout, Specialization, Name);
+	m_pipeline = Pipelines.compute(Shader, m_layout, Specialization, Name, Guard);
 	return m_pipeline != VK_NULL_HANDLE;
 }
 

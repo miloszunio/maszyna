@@ -7,7 +7,7 @@ obtain one at
 http://mozilla.org/MPL/2.0/.
 */
 
-// the walk of the scene shared by the renderers (stage N6 of claude/vulkan14-renderer-plan.md): what is drawn in a pass, in
+// the walk of the scene shared by the renderers: what is drawn in a pass, in
 // which order, with which material and transform. the backends get the draws through the walk_* methods, the opengl renderer
 // makes them at once, the vulkan renderer records them. moved out of opengl46renderer.cpp without changes to what it does
 
@@ -16,6 +16,7 @@ http://mozilla.org/MPL/2.0/.
 #include "rendering/common/walksync.h"
 #include "utilities/color.h"
 #include "utilities/Globals.h"
+#include "utilities/utilities.h"
 #include "vehicle/Train.h"
 #include "vehicle/Camera.h"
 #include "vehicle/DynObj.h"
@@ -29,7 +30,10 @@ http://mozilla.org/MPL/2.0/.
 #include "model/AnimModel.h"
 #include "model/Model3d.h"
 #include "rendering/common/skyocclusion.h"
+#include <algorithm>
 #include <chrono>
+#include <string>
+#include <string_view>
 
 namespace gfx
 {
@@ -44,7 +48,66 @@ TEnvironmentType track_environment(TTrack const *Track)
 	return (Global.gfx_tunnelflags ? Track->eEnvironment : e_flat);
 }
 
+// the name of a texture or a material the way gfx_lights_hideglow lists it: lower case, with /, without the folder of the textures
+// and without the extension
+std::string glow_name(std::string_view const Name)
+{
+	auto name{ToLower(std::string{Name})};
+	std::ranges::replace(name, '\\', '/');
+	if (name.starts_with("textures/"))
+	{
+		name.erase(0, std::string_view{"textures/"}.size());
+	}
+	if (auto const dot{name.rfind('.')}; (dot != std::string::npos) && (name.find('/', dot) == std::string::npos))
+	{
+		name.erase(dot);
+	}
+	return name;
+}
+
+// whether the material named Name is one of the textures separated with | in List: the same name, or the end of it after a /
+bool is_listed_glow(std::string_view const Name, std::string_view const List)
+{
+	std::size_t start{0};
+	while (start <= List.size())
+	{
+		auto end{List.find('|', start)};
+		if (end == std::string_view::npos)
+		{
+			end = List.size();
+		}
+		if (auto const entry{glow_name(List.substr(start, end - start))}; (false == entry.empty()) && ((Name == entry) || Name.ends_with("/" + entry)))
+		{
+			return true;
+		}
+		start = end + 1;
+	}
+	return false;
+}
+
 } // namespace
+
+bool scene_walk::drawn_in_phase(TSubModel const *Submodel, int const Mask)
+{
+	return ((Submodel->iAlpha & Submodel->iFlags & Mask) != 0) && (false == is_fake_glow(Submodel));
+}
+
+bool scene_walk::is_fake_glow(TSubModel const *Submodel)
+{
+	// kept when no lamp lights in their place: the local lights off, or gathered from nowhere (gfx_lights_range 0)
+	if (Global.gfx_lights_hideglow.empty() || (false == Global.gfx_lights_clustered) || (false == Global.gfx_lights_scenery) || (Global.gfx_lights_range <= 0.f) ||
+	    (Submodel->m_material <= 0))
+	{
+		return false;
+	}
+	auto lookup{m_fakeglows.find(Submodel->m_material)};
+	if (lookup == m_fakeglows.end())
+	{
+		auto const fake{is_listed_glow(glow_name(walk_material_data(Submodel->m_material).GetName()), Global.gfx_lights_hideglow)};
+		lookup = m_fakeglows.emplace(Submodel->m_material, fake).first;
+	}
+	return lookup->second;
+}
 
 // the top view of the editor shows everything this close to the camera, the corners of the screen included
 float scene_walk::editor_ortho_reach()
@@ -122,16 +185,16 @@ bool scene_walk::Render_interior( bool const Alpha ) {
         glm::dvec3 const originoffset { dynamic->vPosition - m_renderpass.pass_camera.position() };
         float const squaredistance{ glm::length2( glm::vec3{ originoffset } / Global.ZoomFactor ) };
         dynamics.emplace_back( squaredistance, dynamic );
-        dynamic = dynamic->Next( coupling::permanent );
+        dynamic = dynamic->Next( Coupling::permanent );
     }
     // draw also interiors of permanently coupled vehicles in front, if there's any
-    dynamic = simulation::Train->Dynamic()->Prev( coupling::permanent );
+    dynamic = simulation::Train->Dynamic()->Prev( Coupling::permanent );
     while( dynamic != nullptr ) {
 
         glm::dvec3 const originoffset { dynamic->vPosition - m_renderpass.pass_camera.position() };
         float const squaredistance{ glm::length2( glm::vec3{ originoffset } / Global.ZoomFactor ) };
         dynamics.emplace_back( squaredistance, dynamic );
-        dynamic = dynamic->Prev( coupling::permanent );
+        dynamic = dynamic->Prev( Coupling::permanent );
     }
     if( Alpha ) {
         std::sort(
@@ -224,19 +287,19 @@ bool scene_walk::Render_lowpoly( TDynamicObject *Dynamic, float const Squaredist
     return true;
 }
 
-bool scene_walk::Render_coupler_adapter( TDynamicObject *Dynamic, float const Squaredistance, int const End, bool const Alpha ) {
+bool scene_walk::Render_coupler_adapter( TDynamicObject *Dynamic, float const Squaredistance, VehicleEnd const End, bool const Alpha ) {
 
     if( Dynamic->m_coupleradapters[ End ] == nullptr ) { return false; }
     gfx::walk_sync::vehicle_hold hold;
 
     auto const position { glm::dvec3 {
         0.f,
-        Dynamic->MoverParameters->Couplers[ End ].adapter_height,
-        ( Dynamic->MoverParameters->Couplers[ End ].adapter_length + Dynamic->MoverParameters->Dim.L * 0.5 ) * ( End == end::front ? 1 : -1 ) } };
+        Dynamic->CouplerAdapterHeight( End ),
+        ( Dynamic->CouplerAdapterLength( End ) + Dynamic->Dimensions().L * 0.5 ) * ( End == VehicleEnd::front ? 1 : -1 ) } };
 
     auto const angle { glm::vec3{
         0,
-        ( End == end::front ? 0 : 180 ),
+        ( End == VehicleEnd::front ? 0 : 180 ),
         0 } };
 
     if( Alpha ) {
@@ -873,9 +936,10 @@ void scene_walk::Render(TAnimModel *Instance)
     if( distancesquared > sq(drawdistancethreshold) ) {
         return;
     }
-   // second stage visibility cull, reject modelstoo far away to be noticeable
+   // second stage visibility cull, reject modelstoo far away to be noticeable; a model with light points is kept for its lamps
     auto const radiussquared { Instance->radius() * Instance->radius() };
-    if( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 ) {
+    if( ( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 )
+     && ( false == Keeps_Light_Points( ( Instance->pModel != nullptr ) && Instance->pModel->HasLightPoints() ) ) ) {
         return;
     }
     if( m_modelcomparekey != nullptr ) {
@@ -1022,6 +1086,9 @@ void scene_walk::Update_Instance_Records( TModel3d const *Model, scene::basic_ce
 
 	Bucket.records.clear();
 	Bucket.records.reserve( Bucket.instances.size() );
+	// the light points of the model are seen from afar, however small its instances are in the view (Keeps_Light_Points())
+	auto const lightpoints { ( Model != nullptr ) && Model->HasLightPoints() };
+	Bucket.recordlightpoints = lightpoints;
 	// the range of the bucket: past it none of its instances is drawn, by its own range or by the submodels of the model
 	auto rangesquared { 0.f };
 	for( auto *instance : Bucket.instances ) {
@@ -1034,7 +1101,8 @@ void scene_walk::Update_Instance_Records( TModel3d const *Model, scene::basic_ce
 			rangesquared = std::max( rangesquared, record.rangesquaredmax );
 			record.flags =
 				( instance->visible() ? scene::basic_cell::instance_visible : 0u )
-				| ( instance->m_instanceable ? scene::basic_cell::instance_instanceable : 0u );
+				| ( instance->m_instanceable ? scene::basic_cell::instance_instanceable : 0u )
+				| ( lightpoints ? scene::basic_cell::instance_lightpoints : 0u );
 			auto const &rotationscale { instance->rotation_scale() };
 			for( int column = 0; column < 3; ++column ) {
 				record.rotationscale[ column ] = rotationscale[ column ];
@@ -1107,6 +1175,12 @@ scene::basic_cell::instance_sequence const &scene_walk::Single_Instances( scene:
 	return Cell.m_instancessingle;
 }
 
+bool scene_walk::Keeps_Light_Points( bool const Lightpoints ) const
+{
+	// only the colour pass shows the light points: in the shadows and the reflections a small model is left out as before
+	return Lightpoints && Global.gfx_lights_freespot_far && ( m_renderpass.draw_mode == rendermode::color );
+}
+
 // whether none of the instances of a bucket can pass the tests of the culling of the pass (Render_Instanced(), on the gpu
 // instance_cull.comp): by the bounds of their records the visible ones lie wholly out of the frustum of the pass, beyond their
 // range or the draw range, or are too small on the screen. the tests are those of the culling with the nearest location and
@@ -1139,7 +1213,7 @@ bool scene_walk::Bucket_Culled( scene::basic_cell::instance_bucket const &Bucket
 	if( distancesquared > slack * sq( static_cast<double>( m_renderpass.draw_range ) + 250.0 ) ) { return true; }
 	// the largest instance at the nearest location takes the largest part of the view
 	auto const radiusmax { static_cast<double>( Bucket.recordradiusmax ) };
-	if( radiusmax * radiusmax * zoom * slack < 0.003 * 0.003 * distancesquared ) { return true; }
+	if( ( radiusmax * radiusmax * zoom * slack < 0.003 * 0.003 * distancesquared ) && ( false == Keeps_Light_Points( Bucket.recordlightpoints ) ) ) { return true; }
 
 	return false;
 }
@@ -1250,7 +1324,8 @@ void scene_walk::Render_Instanced( TModel3d *Model, std::vector<queued_instance>
 		if( distancesquared > sq( drawdistancethreshold ) ) { continue; }
 
 		auto const radiussquared { record.radius * record.radius };
-		if( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 ) { continue; }
+		if( ( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 )
+		 && ( false == Keeps_Light_Points( ( record.flags & scene::basic_cell::instance_lightpoints ) != 0 ) ) ) { continue; }
 
 		if( batch_instance == nullptr ) {
 			batch_instance = queued.bucket->instances[ queued.index ];
@@ -1867,8 +1942,8 @@ bool scene_walk::Render(TDynamicObject *Dynamic)
             Render( attachment, Dynamic->Material(), squaredistance );
         }
         // optional coupling adapters
-        Render_coupler_adapter( Dynamic, squaredistance, end::front );
-        Render_coupler_adapter( Dynamic, squaredistance, end::rear );
+        Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::front );
+        Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::rear );
 
         // post-render cleanup
 		if (gfx::vehicle_shade(Dynamic) > 0.0f)
@@ -1893,8 +1968,8 @@ bool scene_walk::Render(TDynamicObject *Dynamic)
             Render( attachment, Dynamic->Material(), squaredistance );
         }
         // optional coupling adapters
-        Render_coupler_adapter( Dynamic, squaredistance, end::front );
-        Render_coupler_adapter( Dynamic, squaredistance, end::rear );
+        Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::front );
+        Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::rear );
         if( Dynamic->mdLoad ) {
             // renderowanie nieprzezroczystego ładunku
             Render( Dynamic->mdLoad, Dynamic->Material(), squaredistance, { 0.f, Dynamic->LoadOffset, 0.f }, {} );
@@ -2075,6 +2150,37 @@ bool scene_walk::Render(TModel3d *Model, material_data const *Material, float co
 	return result;
 }
 
+// opaque characters of a text display, laid out in a row the same way as the translucent ones
+void scene_walk::Render_text(TSubModel *Submodel)
+{
+	if (TSubModel::pasText == nullptr)
+	{
+		return;
+	}
+	::glPushMatrix();
+	for (auto *p : Submodel->text_letters(*TSubModel::pasText))
+	{
+		Render(p);
+		if (p->fMatrix)
+			::glMultMatrixf(p->fMatrix->readArray()); // move on to the place of the next character
+	}
+	::glPopMatrix();
+}
+
+// opaque sub-models under the given one. the children of a text display are its character set, only the characters
+// of the displayed text are drawn
+void scene_walk::Render_children(TSubModel *Submodel)
+{
+	if (Submodel->eType == TP_TEXT)
+	{
+		Render_text(Submodel);
+	}
+	else
+	{
+		Render(Submodel->Child);
+	}
+}
+
 void scene_walk::Render(TSubModel *Submodel)
 {
 	glDebug("Render TSubModel");
@@ -2235,7 +2341,7 @@ void scene_walk::Render(TSubModel *Submodel)
 		}
 		if (Submodel->Child != nullptr)
 			if (Submodel->iAlpha & Submodel->iFlags & 0x001F0000)
-				Render(Submodel->Child);
+				Render_children(Submodel);
 
 		if (Submodel->iFlags & 0xC000)
 		{
@@ -2790,9 +2896,10 @@ void scene_walk::Render_Alpha(TAnimModel *Instance)
     if( distancesquared > sq(drawdistancethreshold) ) {
         return;
     }
-   // second stage visibility cull, reject modelstoo far away to be noticeable
+   // second stage visibility cull, reject modelstoo far away to be noticeable; a model with light points is kept for its lamps
     auto const radiussquared { Instance->radius() * Instance->radius() };
-    if( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 ) {
+    if( ( radiussquared * Global.ZoomFactor / distancesquared < 0.003 * 0.003 )
+     && ( false == Keeps_Light_Points( ( Instance->pModel != nullptr ) && Instance->pModel->HasLightPoints() ) ) ) {
         return;
     }
 
@@ -3035,8 +3142,8 @@ bool scene_walk::Render_Alpha(TDynamicObject *Dynamic)
         Render_Alpha( attachment, Dynamic->Material(), squaredistance );
     }
     // optional coupling adapters
-    Render_coupler_adapter( Dynamic, squaredistance, end::front, true );
-    Render_coupler_adapter( Dynamic, squaredistance, end::rear, true );
+    Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::front, true );
+    Render_coupler_adapter( Dynamic, squaredistance, VehicleEnd::rear, true );
     if( Dynamic->mdLoad ) {
         // renderowanie nieprzezroczystego ładunku
         Render_Alpha( Dynamic->mdLoad, Dynamic->Material(), squaredistance, { 0.f, Dynamic->LoadOffset, 0.f }, {} );
@@ -3142,7 +3249,7 @@ void scene_walk::Render_Alpha(TSubModel *Submodel)
 		if (Submodel->eType < TP_ROTATOR)
 		{
 			// renderowanie obiektów OpenGL
-			if (Submodel->iAlpha & Submodel->iFlags & 0x2F)
+			if (drawn_in_phase(Submodel, 0x2F))
 			{
                 // rysuj gdy element przezroczysty
 

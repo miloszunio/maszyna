@@ -20,6 +20,8 @@ http://mozilla.org/MPL/2.0/.
 #include "application/editorgestures.h"
 #include "scene/scenenodegroups.h"
 #include "application/editoruilayer.h"
+#include "physics/vehicle.h"
+#include "vehicle/DynObj.h"
 #ifndef _WIN32
 #include <spawn.h>
 #include <unistd.h>
@@ -35,6 +37,7 @@ extern char **environ;
 #include "editor/editorIncludeInfo.hpp"
 #include "editor/editorGroundMesh.hpp"
 #include "editor/editorFormat.hpp"
+#include "editor/editorCatenaryFile.hpp"
 #include "editor/editorAlignmentStore.hpp"
 #include "editor/editorSwitchStore.hpp"
 #include "world/catenary_scene.h"
@@ -584,7 +587,16 @@ editor_mode::editor_mode() {
 	ui()->set_open_scenery([this]() { m_openscenery_asked = true; });
 	ui()->set_memcell_focus([this](scene::basic_node *Node) { start_focus(Node); });
 	ui()->set_edit_menu([this]() { render_edit_menu(); });
-	ui()->set_tools_menu([this]() { render_track_presets_menu(); });
+	ui()->set_tools_menu([this]() {
+		render_track_presets_menu();
+		if (ImGui::MenuItem(STR_C("Track names outside of ASCII..."), nullptr, m_track_names_open))
+		{
+			check_track_names(false);
+			m_track_names_open = true;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", STR_C("The tracks whose names have Polish letters or other characters outside of ASCII, and what an ASCII name would collide with; nothing is changed"));
+	});
 	ui()->set_menu_options([this]() {
 		render_object_menu();
 		render_view_menu();
@@ -606,12 +618,9 @@ void editor_mode::ground_sources(editor_orthophoto &Layer)
 		gather_ground_triangles(Min, Max, true, 50.0f, Out, true, Heightmap);
 	});
 	Layer.height_source([](double const X, double const Z, double &Height) { return EditorTerrain.height_at(X, Z, Height); });
-	// with the heightmap terrain, the imagery only on its chunks once they're in memory; a scenery without it as before
-	Layer.cover_source([](glm::dvec2 const &Min, glm::dvec2 const &Max) -> std::optional<bool> {
-		if (false == EditorTerrain.active())
-			return true;
-		return EditorTerrain.ground_under(Min, Max);
-	});
+	// with the heightmap terrain, a new tile waits while a chunk under it is still to come; where none is nor will be, or the walk of
+	// the chunks doesn't reach, it lies on the other ground or on the NMT guess as before. A scenery without it as before
+	Layer.coming_source([](glm::dvec2 const &Min, glm::dvec2 const &Max) { return EditorTerrain.active() && EditorTerrain.ground_coming(Min, Max); });
 	// the imagery often comes before the terrain made from the model: it lies where the terrain will be
 	Layer.guess_source([this](double const X, double const Z, double &Height) {
 		if (nmt_ground(X, Z, Height))
@@ -626,6 +635,8 @@ void editor_mode::ground_sources(editor_orthophoto &Layer)
 editor_mode::~editor_mode()
 {
 	editor_track::observe(nullptr);
+	// the capabilities of a WMS service being read are given up rather than waited for to their timeouts
+	m_wms_adding.closing = true;
 }
 
 std::vector<double> editor_mode::ground_heights(std::vector<glm::dvec3> const &Points, bool const Fresh, std::vector<char> *Found) const
@@ -981,6 +992,8 @@ void editor_mode::restore_terrain(EditorSnapshot &Snapshot)
 
 void editor_mode::undo_last()
 {
+    // Ctrl+Z with the brush still held: the stroke so far is a step of its own, the one taken back, and the dabs stop there
+    end_brush_stroke();
     first_step_done(first_step::undo);
     // Ctrl+Z with the brush still held: the stroke so far is a step of its own, the one taken back, and the dabs stop there
     end_brush_stroke();
@@ -1189,6 +1202,8 @@ void editor_mode::redo_last()
     m_history_busy = true;
     terrain_history_step();
     m_history_busy = false;
+    // Ctrl+Y with the brush still held: the stroke is over and the dabs stop, its step stays as it is
+    end_brush_stroke();
     // the first of the changes made together is on the top, the others follow it
     std::vector<scene::basic_node *> touched;
     do
@@ -1387,6 +1402,15 @@ bool editor_mode::update()
             {
                 auto const text{format(STR_P("The drive of %zu switch is moved to the tips of its blades", "The drives of %zu switches are moved to the tips of their blades", static_cast<long long>(moved)), moved)};
                 ui()->set_status(text, false);
+                WriteLog("Editor: " + text, logtype::generic);
+            }
+            // the drives left without their switches are told once, as the scenery is opened
+            if (auto const stray{stray_drives().size()}; stray > 0)
+            {
+                auto const text{format(STR_P("%zu switch drive has no switch of its name: it's listed in the switch tool and marked red in the view",
+                                             "%zu switch drives have no switch of their names: they're listed in the switch tool and marked red in the view", static_cast<long long>(stray)),
+                                       stray)};
+                ui()->set_notice(text);
                 WriteLog("Editor: " + text, logtype::generic);
             }
         }
@@ -1653,6 +1677,7 @@ bool editor_mode::update()
         draw_build_overlay();
         steps.step("laying drawn");
         draw_blade_tips();
+        draw_stray_drives();
         draw_track_intent();
         draw_tape();
         steps.step("track drawn");
@@ -1691,6 +1716,7 @@ bool editor_mode::update()
     m_gauge.update();
     m_gauge.render_windows();
     m_minimap.render_windows();
+    render_track_names_window();
 
     // roads: trajectories of the lanes, and the tools of the road window
     update_road_tool();
@@ -3250,33 +3276,16 @@ bool editor_mode::save()
     }
     first_step_done(first_step::save);
 
-    // the heightmap terrain is kept in files of its own, the scenery only needs the directive which loads it, in a layer of its own
-    std::vector<std::string> rootstatements;
-    std::map<scene::layer_handle, std::vector<std::string>> statements;
-    if (m_streamer.active())
+    // what can refuse the save is checked before anything is written, and the catenary files go first, all of them or none:
+    // a save refused there leaves the files on the disk as they were
+    for (auto const &file : catenary_scene_new_files())
     {
-        std::string error;
-        if (false == m_streamer.save(&error))
-        {
-            ui()->set_status(format(STR_C("The terrain couldn't be saved: %s"), error.c_str()), true);
-            return false;
-        }
-        if (false == scene::Layers.terrain_directive())
-        {
-            auto const directive{"heightmap_terrain " + m_streamer.name() + " endheightmap_terrain"};
-            if (auto const layer{output_layer("teren")}; layer != null_handle)
-                statements[layer].push_back(directive);
-            else
-                rootstatements.push_back(directive);
-        }
+        if (catenary_file_name_valid(file))
+            continue;
+        ui()->set_status(format(STR_C("The catenary in \"%s\" couldn't be saved: %s"), file.c_str(), STR_C("The name of the catenary file can't have spaces, ';', quotes, ':' or \"..\" in it, nor start with a slash: the directive including it couldn't read it")), true);
+        return false;
     }
-
-    auto const terrainadded{false == rootstatements.empty() || false == statements.empty()};
-    if (m_profile.changed)
-        profile_store();
-    switch_store::tidy();
-    switch_store::settle();
-    infra_store();
+    bool catenarywritten{false};
     // the catenary (cantilevers on the poles) lives in files of its own; a file made in the editor needs the directive, in the file
     // of the layer it was made on (the scenario file when that layer can't take it)
     std::vector<std::string> catenarynew;
@@ -3319,8 +3328,40 @@ bool editor_mode::save()
             ui()->set_status(format(STR_C("The catenary couldn't be saved: %s"), message.c_str()), true);
             return false;
         }
+        catenarywritten = false == message.empty();
         WriteLog("Editor: catenary written: " + message, logtype::generic);
     }
+
+    // the heightmap terrain is kept in files of its own, the scenery only needs the directive which loads it, in a layer of its own
+    std::vector<std::string> rootstatements;
+    std::map<scene::layer_handle, std::vector<std::string>> statements;
+    if (m_streamer.active())
+    {
+        std::string error;
+        if (false == m_streamer.save(&error))
+        {
+            if (catenarywritten)
+                ui()->set_status(format(STR_C("The terrain couldn't be saved: %s. The catenary files are written already, the scenery files aren't: save again once it's fixed"), error.c_str()), true);
+            else
+                ui()->set_status(format(STR_C("The terrain couldn't be saved: %s"), error.c_str()), true);
+            return false;
+        }
+        if (false == scene::Layers.terrain_directive())
+        {
+            auto const directive{"heightmap_terrain " + m_streamer.name() + " endheightmap_terrain"};
+            if (auto const layer{output_layer("teren")}; layer != null_handle)
+                statements[layer].push_back(directive);
+            else
+                rootstatements.push_back(directive);
+        }
+    }
+
+    auto const terrainadded{false == rootstatements.empty() || false == statements.empty()};
+    if (m_profile.changed)
+        profile_store();
+    switch_store::tidy();
+    switch_store::settle();
+    infra_store();
     for (auto const &file : catenary_scene_new_files())
     {
         auto const layer{static_cast<scene::layer_handle>(catenary_scene_file_layer(file))};
@@ -3380,6 +3421,13 @@ bool editor_mode::save()
     if (result.success)
         for (auto const &file : catenarynew)
             catenary_scene_file_included(file);
+    if (false == result.success && (catenarywritten || m_streamer.active()))
+    {
+        // the files of the terrain and of the catenary went before the scenery files
+        ui()->set_status(format("%s %s", result.message.c_str(), STR_C("Files of the terrain or of the catenary may be written already, the scenery files aren't: save again once it's fixed")), true);
+        WriteLog("Editor: " + result.message, logtype::generic);
+        return false;
+    }
     ui()->set_status(result.message, false == result.success);
     WriteLog("Editor: " + result.message, logtype::generic);
     return result.success;
@@ -3397,7 +3445,7 @@ void editor_mode::toggle_include(scene::instance_handle const Instance)
         return;
     }
     scene::Layers.removed(Instance, false == included.removed);
-    m_drives_standing.reset();
+    drives_changed();
     ui()->set_status(format(included.removed ? STR_C("Include of \"%s\" removed") : STR_C("Include of \"%s\" restored"), included.file->c_str()));
 }
 
@@ -3434,7 +3482,7 @@ void editor_mode::restore_includes(EditorSnapshot &Snapshot)
         }
         scene::Layers.removed(instance, false == scene::Layers.instance(instance).removed);
     }
-    m_drives_standing.reset();
+    drives_changed();
     for (auto &entry : Snapshot.directives)
     {
         auto current = scene::Layers.directive(entry.first);
@@ -3479,7 +3527,7 @@ void editor_mode::select_include(scene::instance_handle const Instance)
 
 void editor_mode::set_include_directive(scene::instance_handle const Instance, std::string const &Directive)
 {
-    m_drives_standing.reset();
+    drives_changed();
     std::string file;
     std::vector<std::string> values;
     if (scene::Layers.tracked(Instance) && editor_includes::parse_directive(Directive, file, values) && scene::Layers.instance(Instance).file != nullptr &&
@@ -3900,7 +3948,11 @@ void editor_mode::fill_terrain_area()
     auto const filled = m_streamer.fill(outline, m_paint_feather, layer);
     m_terrain_status = filled ? format(STR_C("Area filled with %s"), chosen.material.c_str()) : std::string(STR_C("Nothing filled: no chunk under the outline, or no room for another material"));
     if (filled)
+    {
+        // the outline used up: the field picked with "Outline it again" doesn't take the next outline drawn
         m_paint_outline.clear();
+        m_patch_reoutline.clear();
+    }
 }
 
 
@@ -4341,7 +4393,7 @@ void editor_mode::render_wms_adding()
         adding.info.reset();
         adding.ticked.clear();
         adding.service = url;
-        adding.reading = std::async(std::launch::async, [url]() { return editor_orthophoto::describe(url); });
+        adding.reading = std::async(std::launch::async, [url, closing = &adding.closing]() { return editor_orthophoto::describe(url, [closing]() { return closing->load(); }); });
     }
     if (adding.reading.valid())
     {
@@ -4883,6 +4935,11 @@ std::size_t editor_mode::place_fill_area(fill_store::area const &Area, std::size
 {
     // limits keeping a single click from freezing the editor for too long
     std::size_t constexpr max_objects = 20000;
+    // the models go to the layer of the area, whichever is active (on an undo, on a change): the area and its models are saved together;
+    // the active one if the area's is gone
+    auto layer{scene::Layers.resolve(Area.layer)};
+    if (false == scene::Layers.listed(layer))
+        layer = null_handle;
     // large model instances (e.g. terrain tiles) are treated as ground, smaller ones (houses, trees) are not
     float constexpr terrain_model_radius = 50.0f;
     // ground is searched up to this far above the height interpolated from the outline points,
@@ -5000,7 +5057,7 @@ std::size_t editor_mode::place_fill_area(fill_store::area const &Area, std::size
 
         auto const &src = Area.templates[std::min(Area.templates.size() - 1, static_cast<std::size_t>(pick * static_cast<double>(Area.templates.size())))];
         // named after the area, so its models are found again in a scenery loaded later
-        TAnimModel *cloned = simulation::State.create_model(src, fill_store::model_name(Area.id, number++), location);
+        TAnimModel *cloned = simulation::State.create_model(src, fill_store::model_name(Area.id, number++), location, layer);
         if (!cloned)
             continue;
         if (Area.random_rotation)
@@ -5042,6 +5099,10 @@ void editor_mode::finish_area_fill()
         undo.before = *before;
         area.id = before->id;
         area.label = before->label;
+        // its own rotation, unless the rotation of the Functions panel was changed since it was picked up
+        if (false == area.random_rotation && false == before->random_rotation && static_cast<int>(ui()->rot_mode()) == m_fill_editing_panel_mode &&
+            ui()->rot_val() == m_fill_editing_panel_value)
+            area.rotation = m_fill_editing_rotation;
         erase_fill_area_models(area.id);
     }
     else
@@ -5052,7 +5113,8 @@ void editor_mode::finish_area_fill()
     }
     undo.id = area.id;
     area.seed = static_cast<std::uint32_t>(LocalRandom(0.0, 4294967295.0));
-    area.layer = scene::Layers.active();
+    // a changed area stays in its layer, with its models; a new one goes to the active layer
+    area.layer = before != nullptr ? undo.before.layer : scene::Layers.active();
 
     std::size_t target{0};
     std::size_t unsupported{0};
@@ -5093,6 +5155,9 @@ void editor_mode::edit_fill_area(std::string const &Id)
     m_fill_scale_min = area->scale_min;
     m_fill_scale_max = area->scale_max;
     m_fill_random_rotation = area->random_rotation;
+    m_fill_editing_rotation = area->rotation;
+    m_fill_editing_panel_mode = static_cast<int>(ui()->rot_mode());
+    m_fill_editing_panel_value = ui()->rot_val();
     m_fill_models_as_ground = area->models_as_ground;
     // the set the models came from, while it still holds the same templates; otherwise the templates of the area themselves
     model_set_ref source;
@@ -5157,88 +5222,6 @@ void editor_mode::show_fill_area(std::string const &Id)
     m_focus_active = false;
     Global.pCamera = Camera;
 }
-
-void editor_mode::render_fill_area_list()
-{
-    ImGui::Separator();
-    auto const &areas{fill_store::areas()};
-    ImGui::Text(STR_C("Filled areas: %zu"), areas.size());
-    m_fill_hover.clear();
-    if (areas.empty())
-    {
-        ImGui::TextDisabled("%s", STR_C("None yet. Enter fills the outline and puts the area here, to be changed later"));
-        return;
-    }
-    // the buttons act after the list is drawn: they change the list
-    std::string edit, remove, show;
-    if (ImGui::BeginTable("fillareas", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY, ImVec2(0.0f, std::min(10, static_cast<int>(areas.size()) + 1) * ImGui::GetFrameHeightWithSpacing())))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn(STR_C("Name"), ImGuiTableColumnFlags_WidthStretch, 3.0f);
-        ImGui::TableSetupColumn(STR_C("Objects"), ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn(STR_C("ha"), ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableHeadersRow();
-        for (auto const &area : areas)
-        {
-            ImGui::PushID(area.id.c_str());
-            ImGui::TableNextRow();
-            if (area.id == m_fill_editing)
-                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(60, 120, 150, 120));
-            ImGui::TableNextColumn();
-            // the name, changed in place and kept with the area once the field is left
-            std::array<char, 96> name{};
-            std::snprintf(name.data(), name.size(), "%s", area.label.c_str());
-            ImGui::SetNextItemWidth(-1.0f);
-            ImGui::InputText("##name", name.data(), name.size());
-            if (ImGui::IsItemDeactivatedAfterEdit())
-            {
-                auto changed{area};
-                changed.label = name.data();
-                fill_store::put(std::move(changed));
-                ImGui::PopID();
-                break; // the list changed under the loop
-            }
-            auto hovered{ImGui::IsItemHovered()};
-            ImGui::TableNextColumn();
-            ImGui::Text("%zu", area.objects);
-            hovered = hovered || ImGui::IsItemHovered();
-            ImGui::TableNextColumn();
-            ImGui::Text("%.2f", polygon_area_xz(area.outline) / 10000.0);
-            hovered = hovered || ImGui::IsItemHovered();
-            ImGui::TableNextColumn();
-            if (ImGui::SmallButton(STR_C("Change")))
-                edit = area.id;
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", STR_C("Its outline and settings back in the tool: move the points, change the models or the density, Enter fills it anew"));
-            hovered = hovered || ImGui::IsItemHovered();
-            ImGui::SameLine();
-            if (ImGui::SmallButton(STR_C("Show")))
-                show = area.id;
-            hovered = hovered || ImGui::IsItemHovered();
-            ImGui::SameLine();
-            if (ImGui::SmallButton(STR_C("Remove")))
-                remove = area.id;
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", STR_C("The area and its models removed; Undo last fill brings them back"));
-            hovered = hovered || ImGui::IsItemHovered();
-            if (hovered)
-                m_fill_hover = area.id;
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-    if (false == show.empty())
-        show_fill_area(show);
-    if (false == edit.empty())
-    {
-        edit_fill_area(edit);
-        show_fill_area(edit);
-    }
-    if (false == remove.empty())
-        remove_fill_area(remove);
-}
-
 
 void editor_mode::undo_last_area_fill()
 {
@@ -5390,6 +5373,87 @@ void editor_mode::render_area_fill()
         ImGui::TextWrapped("%s", m_fill_status.c_str());
 
     render_fill_area_list();
+}
+
+void editor_mode::render_fill_area_list()
+{
+    ImGui::Separator();
+    auto const &areas{fill_store::areas()};
+    ImGui::Text(STR_C("Filled areas: %zu"), areas.size());
+    m_fill_hover.clear();
+    if (areas.empty())
+    {
+        ImGui::TextDisabled("%s", STR_C("None yet. Enter fills the outline and puts the area here, to be changed later"));
+        return;
+    }
+    // the buttons act after the list is drawn: they change the list
+    std::string edit, remove, show;
+    if (ImGui::BeginTable("fillareas", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY, ImVec2(0.0f, std::min(10, static_cast<int>(areas.size()) + 1) * ImGui::GetFrameHeightWithSpacing())))
+    {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn(STR_C("Name"), ImGuiTableColumnFlags_WidthStretch, 3.0f);
+        ImGui::TableSetupColumn(STR_C("Objects"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(STR_C("ha"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableHeadersRow();
+        for (auto const &area : areas)
+        {
+            ImGui::PushID(area.id.c_str());
+            ImGui::TableNextRow();
+            if (area.id == m_fill_editing)
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(60, 120, 150, 120));
+            ImGui::TableNextColumn();
+            // the name, changed in place and kept with the area once the field is left
+            std::array<char, 96> name{};
+            std::snprintf(name.data(), name.size(), "%s", area.label.c_str());
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::InputText("##name", name.data(), name.size());
+            if (ImGui::IsItemDeactivatedAfterEdit())
+            {
+                auto changed{area};
+                changed.label = name.data();
+                fill_store::put(std::move(changed));
+                ImGui::PopID();
+                break; // the list changed under the loop
+            }
+            auto hovered{ImGui::IsItemHovered()};
+            ImGui::TableNextColumn();
+            ImGui::Text("%zu", area.objects);
+            hovered = hovered || ImGui::IsItemHovered();
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", polygon_area_xz(area.outline) / 10000.0);
+            hovered = hovered || ImGui::IsItemHovered();
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton(STR_C("Change")))
+                edit = area.id;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", STR_C("Its outline and settings back in the tool: move the points, change the models or the density, Enter fills it anew"));
+            hovered = hovered || ImGui::IsItemHovered();
+            ImGui::SameLine();
+            if (ImGui::SmallButton(STR_C("Show")))
+                show = area.id;
+            hovered = hovered || ImGui::IsItemHovered();
+            ImGui::SameLine();
+            if (ImGui::SmallButton(STR_C("Remove")))
+                remove = area.id;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", STR_C("The area and its models removed; Undo last fill brings them back"));
+            hovered = hovered || ImGui::IsItemHovered();
+            if (hovered)
+                m_fill_hover = area.id;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (false == show.empty())
+        show_fill_area(show);
+    if (false == edit.empty())
+    {
+        edit_fill_area(edit);
+        show_fill_area(edit);
+    }
+    if (false == remove.empty())
+        remove_fill_area(remove);
 }
 
 
@@ -7556,9 +7620,6 @@ void editor_mode::enter()
     track_sleepers::lay_in_background(false);
     // the editor may remove the tracks and the vehicles the recording refers to: it ends here
     simulation::Blackbox.close();
-    // the cursor drawn into the picture is the editor's: back on when it comes back, if it was chosen
-    ui_layer::draw_cursor(m_draw_cursor);
-
     if (simulation::Region != nullptr)
     {
         // the editor works with geometry of the whole scenery, including the parts of binary terrain which weren't needed so far
@@ -7572,7 +7633,7 @@ void editor_mode::enter()
         auto const *vehicle = Camera.m_owner;
         if (vehicle)
         {
-            const int cab = vehicle->MoverParameters->CabOccupied == 0 ? 1 : vehicle->MoverParameters->CabOccupied;
+            const int cab = vehicle->physics->CabOccupied() == 0 ? 1 : vehicle->physics->CabOccupied();
             const glm::dvec3 left = vehicle->VectorLeft() * (double)cab;
             Camera.Pos = glm::dvec3(Camera.Pos.x, vehicle->GetPosition().y, Camera.Pos.z) + left * vehicle->GetWidth() + glm::dvec3(1.25f * left.x, 1.6f, 1.25f * left.z);
             Camera.m_owner = nullptr;
@@ -7585,7 +7646,7 @@ void editor_mode::enter()
     if (Global.editor_session && false == m_opened_at_track)
     {
         m_opened_at_track = true;
-        ascii_track_names();
+        check_track_names(true);
         auto const saved{scene::Layers.empty() ? std::vector<std::string>{} : scene::Layers.marked(scene::layer_handle{1}, "//$c")};
         if (false == saved.empty())
         {
@@ -8044,13 +8105,18 @@ void editor_mode::on_key(int const Key, int const Scancode, int const Action, in
             break;
         if (is_press(Action))
         {
+            // in the road window the first Esc gives up the road being drawn, the next one goes back to the selection
+            auto const &road{m_roadtool};
+            auto const next{editor_road::tool_after_escape(road.tool, road.chain || road.branchroad != nullptr || road.branchjunction != nullptr, road.lifting)};
             road_cancel();
-            // the roads: building or placing given up, back to selecting
-            if (current_work_area() == work_area::roads && m_roadtool.tool != 0 && false == ImGui::GetIO().WantTextInput)
-            {
-                road_choose_tool(0);
+            // in the road window, or with the roads the field of work: back towards selecting, and the Esc was the roads' own
+            // where it gave something up
+            auto const roads{current_work_area() == work_area::roads && false == ImGui::GetIO().WantTextInput};
+            auto const busy{road.tool != 0};
+            if ((road.window || roads) && ui()->mode() != nodebank_panel::TRACK)
+                road_choose_tool(next);
+            if (roads && busy)
                 break;
-            }
         }
         // the first Esc drops what is going on in the track mode, the next one goes back to the selection
         if (is_press(Action) && ui()->mode() == nodebank_panel::TRACK)
@@ -8694,7 +8760,8 @@ void editor_mode::starter_trainset(std::vector<std::string> &Trailing)
         auto const &layer{scene::Layers.layer(static_cast<scene::layer_handle>(handle))};
         if (layer.created)
             continue;
-        std::ifstream input{Global.asCurrentSceneryPath + layer.name, std::ios_base::binary};
+        // the file as it's named on the disk, as node_layers::path() reads it
+        std::ifstream input{FileOnDisk(Global.asCurrentSceneryPath + layer.name), std::ios_base::binary};
         std::string const content{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
         if (std::regex_search(content, trainset))
             return;
@@ -8763,4 +8830,65 @@ void editor_mode::render_top_tracks_choice(bool const Combo)
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", STR_C("The colour of the rails, to stand out on the imagery and the map"));
+}
+
+void editor_mode::orthophoto_hurry()
+{
+    if (false == m_orthophoto.enabled())
+        m_orthophoto.enabled(true);
+    // what the camera sees of the ground: rays through a grid over the screen to the level of the ground under the camera, or as far
+    // as the reach of the orthophoto along it where they don't come down to it (the sky)
+    ImGuiIO const &io = ImGui::GetIO();
+    if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f)
+        return;
+    auto const inverse = glm::inverse(editor_mode::projection_matrix(io.DisplaySize.x / io.DisplaySize.y) * GfxRenderer->Camera_View_Matrix());
+    auto const camera{GfxRenderer->Camera_Position()};
+    // the level of the ground under the camera: the terrain, else the scenery; with neither the rays go as far as the reach
+    std::optional<double> level;
+    // only a level below the camera: one above it (in a tunnel, or flown under the terrain) would put the hits behind it
+    if (double ground{0.0}; m_streamer.active() && m_streamer.height_at(camera.x, camera.z, ground) && ground < camera.y)
+        level = ground;
+    else if (std::vector<char> found; Global.EditorOrtho == false)
+    {
+        auto const heights{ground_heights({camera}, true, &found)};
+        if (false == found.empty() && found.front() != 0 && heights.front() < camera.y)
+            level = heights.front();
+    }
+    double constexpr reach{2500.0};
+    glm::dvec2 low{camera.x, camera.z};
+    glm::dvec2 high{camera.x, camera.z};
+    for (int j = 0; j <= 6; ++j)
+        for (int i = 0; i <= 6; ++i)
+        {
+            glm::vec2 const ndc{static_cast<float>(i) / 3.0f - 1.0f, static_cast<float>(j) / 3.0f - 1.0f};
+            auto const point = [&inverse, &ndc](float const Depth) {
+                auto const clip = inverse * glm::vec4(ndc, Depth, 1.0f);
+                return glm::dvec3{glm::vec3{clip} / clip.w};
+            };
+            if (Global.EditorOrtho)
+            {
+                // the view straight down: the corners of the screen are where it reaches on the ground
+                auto const corner{camera + point(0.0f)}; // the view matrix is camera-relative
+                low = glm::min(low, glm::dvec2{corner.x, corner.z});
+                high = glm::max(high, glm::dvec2{corner.x, corner.z});
+                continue;
+            }
+            auto direction = point(0.5f) - point(0.0f);
+            if (glm::length(direction) < 1e-9)
+                continue;
+            direction = glm::normalize(direction);
+            glm::dvec2 flat{direction.x, direction.z};
+            auto distance{reach};
+            if (level && direction.y < -1e-6)
+                distance = std::min(reach, (camera.y - *level) / -direction.y * glm::length(flat));
+            if (glm::length(flat) < 1e-6)
+                continue;
+            flat = glm::normalize(flat) * distance;
+            glm::dvec2 const hit{camera.x + flat.x, camera.z + flat.y};
+            low = glm::min(low, hit);
+            high = glm::max(high, hit);
+        }
+    auto const count{m_orthophoto.hurry(low, high, camera)};
+    ui()->set_status(count > 0 ? format(STR_C("Orthophoto: %zu tiles of the view downloaded first (Ctrl+~)"), count)
+                               : std::string{STR("Orthophoto: the view is all shown already (Ctrl+~)")});
 }

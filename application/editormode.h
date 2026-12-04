@@ -42,9 +42,11 @@ http://mozilla.org/MPL/2.0/.
 #include "editor/editorSwitchStore.hpp"
 #include "editor/editorFillStore.hpp"
 #include "editor/editorSwitchCurve.hpp"
+#include "editor/editorSwitchDrives.hpp"
 #include "editor/editorKilometrage.hpp"
 #include "editor/editorSpeed.hpp"
 #include "editor/editorRoad.hpp"
+#include "editor/editorScatter.hpp"
 #include "editor/editorProfile.hpp"
 #include "editor/editorGroundFollow.hpp"
 #include "editor/editorInfra.hpp"
@@ -62,6 +64,7 @@ http://mozilla.org/MPL/2.0/.
 #include <tuple>
 #include <chrono>
 #include <functional>
+#include <atomic>
 #include <future>
 #include <memory>
 #include <optional>
@@ -232,9 +235,14 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	double brush_height(glm::dvec2 const &Point, double Around);
 	// one dab of the stroke of many models, at the cursor on the ground
 	void brush_dab();
+	// the step of the history of the stroke going on, looked up by its serial; Make: made if the stroke has none yet, with its
+	// first model. nullptr: the stroke has no step (yet, or any more)
+	EditorSnapshot *brush_step(bool Make);
+	// the places (x, z) of the models of the scene within Reach of Centre
+	std::vector<glm::dvec2> brush_standing(glm::dvec2 const &Centre, double Reach) const;
 	// the many along a line: a point of it at the cursor, the models put along it, the line and its band drawn on the ground
 	// the brush is the one of many models along a line: the keys of the line (Enter, Backspace, Esc) are its
-	bool brush_on_line();
+	bool brush_on_line() const;
 	void brush_line_point();
 	void brush_line_finish();
 	// Width: of the band each side of the line, Fade: beyond it, where the paint of a band fades out (drawn fainter)
@@ -295,8 +303,9 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	bool m_dragging = false;
 	glm::dvec3 oldPos; // world position of the last dab of the brush
 	bool m_brush_has_last{false}; // false at the start of a brush stroke, so the first dab ignores the step
-	bool m_brush_stroke{false}; // a stroke of the brush of many models is on: the last step of the history takes its models
-	std::vector<glm::dvec2> m_brush_taken; // the places the stroke put models on (x, z)
+	bool m_brush_stroke{false}; // a stroke of the brush of many models is on
+	std::uint64_t m_brush_step{0}; // the serial of the step of the history the stroke puts its models into, 0 before its first model
+	scatter::stroke m_brush_done; // what the stroke has done so far: the places of its models and the circles of its dabs
 	std::vector<glm::dvec3> m_brush_line; // the points of the line the brush of many puts models along, in the order clicked
 	std::mt19937 m_brush_random{std::random_device{}()}; // NOSONAR(cpp:S2245) where the brush puts models, not security
 	bool m_draw_cursor{false}; // the cursor drawn into the picture (View menu), on only while the editor is
@@ -960,8 +969,20 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	bool restart_editor(std::string const &Scenery);
 	bool m_openscenery_asked{false};
 	bool m_opened_at_track{false};
-	// the names of the tracks with letters outside of ASCII given in plain ASCII, once the scenery is opened for editing
-	void ascii_track_names() const;
+	// the tracks whose names have letters outside of ASCII, listed once the scenery is opened for editing and in a window of their
+	// own: nothing is renamed, the names the scenery has go on working as they did; the editor gives no new name outside of ASCII
+	struct track_name_entry
+	{
+		std::string name; // as it reads (UTF-8)
+		std::string ascii; // the name without the letters outside of ASCII
+		bool clash{false}; // another path has that name already, or another name gives the same
+		bool include{false}; // given by a parameter of an include, which names more than the track with it
+		bool written{true}; // in a file the editor writes
+	};
+	std::vector<track_name_entry> m_track_names;
+	bool m_track_names_open{false};
+	void check_track_names(bool Report);
+	void render_track_names_window();
 	bool m_turntable_included{false};
 	bool turntable_controls(std::vector<std::string> &Rootstatements);
 	bool m_nose_included{false};
@@ -984,6 +1005,8 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	bool orthophoto_settings_open() const;
 	// view menu: the top view, the lanes of the roads, the structure gauge, the environment
 	void render_view_menu();
+	// ~ (Ctrl): the orthophoto of what the camera sees downloaded before the rest, the ones which failed tried again at once
+	void orthophoto_hurry();
 	// time of day, day of the year, visibility, clouds and air temperature, as the scenery is seen in the editor
 	void render_environment_window();
 	bool m_environment_open{false};
@@ -1022,6 +1045,8 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	{
 		std::array<char, 512> url{};
 		std::array<char, 64> filter{};
+		// the reading is given up: the editor goes. before the reading, so it outlives the future waiting for the reading to end
+		std::atomic<bool> closing{false};
 		std::future<editor_orthophoto::service_info> reading;
 		std::optional<editor_orthophoto::service_info> info;
 		std::string service; // the address the capabilities were read of
@@ -1112,6 +1137,10 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	std::size_t erase_fill_area_models(std::string const &Id);
 	std::vector<glm::dvec3> m_fill_points; // outline vertices (world space) in click order
 	std::string m_fill_editing; // the listed area whose outline is in m_fill_points, empty for a new one
+	// the rotation of the area picked up and the one of the Functions panel then: the area keeps its own unless it's changed in the tool
+	float m_fill_editing_rotation{0.0f};
+	int m_fill_editing_panel_mode{-1};
+	float m_fill_editing_panel_value{0.0f};
 	std::string m_fill_hover; // the area under the cursor in the list, drawn brighter
 	// what "Undo last fill" takes back: the area filled, changed or removed last, and how it was before
 	struct fill_undo
@@ -2819,8 +2848,8 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	struct switch_drive
 	{
 		standing_template standing;
-		int family{-1};
-		int index{0};
+		int family{-1}; // -1: a drive not described for the editor, e.g. of Rainsted; it can be replaced, not turned over or moved
+		int index{-1};
 	};
 	std::optional<switch_drive> find_switch_drive(TTrack const &Switch, bool Wait = true);
 	// the drives standing in the scenery by the switch each is set to, read from the files once a frame for all the switches
@@ -2840,10 +2869,54 @@ class editor_mode : public application_mode, private editor_track::observer, pri
 	void switch_drives_committed(std::vector<TTrack *> const &Tracks);
 	// the drives of the switches deleted go with them, in the step of the undo history the deletion made last
 	void drives_deleted(std::vector<TTrack *> const &Switches);
+	// the file of a drive not described for the editor throwing one of the switches, empty when there's none; also one the editor
+	// kept beside a drive described for it
+	std::string undescribed_drive(std::vector<TTrack *> const &Switches);
 	// the drives of all the switches of the scenery set at the tips of their blades, the ones the earlier versions of the editor set at the
 	// joint before them too: once, as the scenery is opened, with no step of the undo history; how many moved
 	std::size_t drives_to_blade_tips();
 	bool m_drives_checked{false};
+	// the file of each variant of the drives scanned: its family and its index in the family
+	std::map<std::string, std::pair<int, int>, std::less<>> drive_variants() const;
+	// the switches a template of a drive throws, by what follows its first parameter in their names: "" for a variant described for the
+	// editor, and for any other template whose switch events throw the track named by its first parameter, as the drives of Rainsted do;
+	// "a".."d" for one of a double switch, whose switches are named <name>a..<name>d. none for a template which isn't a drive. the ones not
+	// described for the editor have no family (-1)
+	std::vector<std::string> const &drive_switches(std::string const &File, std::map<std::string, std::pair<int, int>, std::less<>> const &Variants);
+	switch_drives::template_switches m_drive_templates; // read once for each file, again when the templates change
+	// a drive set to a switch the scenery hasn't got: left by a switch deleted or renamed by hand or in an earlier editor, its events
+	// throw nothing
+	struct stray_drive
+	{
+		scene::instance_handle instance{0};
+		std::vector<std::string> switches; // the names of the switches it throws, as its include gives them
+		std::string name; // of the switches missing from them
+		std::string file;
+		glm::dvec3 location{0.0};
+	};
+	// all the drives standing in the scenery, read from the files once while no include comes or goes
+	struct drives_named
+	{
+		std::vector<stray_drive> drives;
+		int revision{-1}; // of the drives scanned
+		std::size_t instances{0};
+	};
+	std::optional<drives_named> m_drives_named;
+	// the drives whose switch isn't in the scenery, told once a frame for the list in the switch tool and the marks in the view, and again
+	// after a step made, undone or redone in the frame
+	struct drives_stray
+	{
+		std::vector<stray_drive> drives;
+		std::optional<int> frame; // none: to be told again
+		std::size_t history{0}; // the revision of the undo history
+	};
+	drives_stray m_drives_stray;
+	// the include of a drive or a template changed: what's kept of the drives standing is read again
+	void drives_changed();
+	// the drives whose switch isn't in the scenery, checked against the tracks once a frame. the list holds until the next call
+	std::vector<stray_drive> const &stray_drives(bool Wait = false);
+	void render_stray_drives();
+	void draw_stray_drives();
 	scene::layer_handle output_layer(std::string const &Part) override;
 	// places them in the active layer or the given one, as one step of the undo. returns: how many were placed
 	std::size_t place_templates(std::vector<template_item> const &Items, std::string &Error, scene::layer_handle Layer = scene::layer_handle{}) override;

@@ -11,14 +11,17 @@ http://mozilla.org/MPL/2.0/.
 #include "scene/heightmapterrain.h"
 
 #include "scene/sceneterrain.h"
+#include "utilities/Logs.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <string_view>
 #include <cstdio>
 #include <cstdlib>
 
@@ -188,7 +191,16 @@ int floor_div(int const Value, int const Divisor)
 }
 
 // the larger of two values, the corner between them rounded off over K
-// smooth noise of -1..1 in waves of about Scale metres, the same at the same place every time; Channel gives another one.
+double soft_max(double const A, double const B, double const K)
+{
+	if (K <= 1e-6)
+		return std::max(A, B);
+	auto const h{std::max(K - std::abs(A - B), 0.0) / K};
+	return std::max(A, B) + h * h * K * 0.25;
+}
+
+} // namespace
+
 // tools/irt/teren.py has the same, to the bit, so the terrain the converter makes is the one the editor makes again
 double natural_noise(double const X, double const Z, double const Scale, int const Channel)
 {
@@ -217,16 +229,6 @@ double natural_noise(double const X, double const Z, double const Scale, int con
 	auto const v{Z / scale - Channel * 57.3};
 	return std::clamp(0.7 * octave(u, v) + 0.3 * octave(u * 2.7 + 17.3, v * 2.7 - 9.1), -1.0, 1.0);
 }
-
-double soft_max(double const A, double const B, double const K)
-{
-	if (K <= 1e-6)
-		return std::max(A, B);
-	auto const h{std::max(K - std::abs(A - B), 0.0) / K};
-	return std::max(A, B) + h * h * K * 0.25;
-}
-
-} // namespace
 
 int cells_for(float const Spacing)
 {
@@ -617,6 +619,18 @@ std::pair<glm::dvec2, glm::dvec2> modifier::bounds() const
 
 namespace
 {
+// the file of the patches a manifest names: a plain file name in the folder of the terrain. A path with folders, "..", or a root
+// would have the patches read from any file the user can read, and written over any file the user can write as the terrain is
+// saved, so it is taken as the default name instead
+std::string patches_file_name(std::string_view const Name)
+{
+	std::filesystem::path const name{Name};
+	if (false == Name.empty() && name.filename() == name && Name != "." && Name != "..")
+		return std::string{Name};
+	ErrorLog(std::format("Bad terrain: patches_file \"{}\" isn't a plain file name, patches.txt used instead", Name), logtype::file);
+	return "patches.txt";
+}
+
 std::uint64_t grid_key(int const X, int const Z)
 {
 	return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(X)) << 32) | static_cast<std::uint32_t>(Z);
@@ -921,7 +935,7 @@ bool load_manifest(std::string const &Path, manifest &Manifest, std::string *Err
 			}
 		if (auto const node{document["patches_file"]})
 		{
-			result.patches_file = node.as<std::string>();
+			result.patches_file = patches_file_name(node.as<std::string>());
 			auto const folder{std::filesystem::path(Path).parent_path()};
 			load_patches((folder / result.patches_file).string(), result.patches);
 		}

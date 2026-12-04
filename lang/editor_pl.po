@@ -8123,6 +8123,18 @@ msgstr "Pas rozwidla się najwyżej na trzy: na pasy dodane ponad dwa nie da si�
 msgid "Lane width [m]"
 msgstr "Szerokość pasa (m)"
 
+msgid "paved"
+msgstr "utwardzona"
+
+msgid "dirt"
+msgstr "gruntowa"
+
+msgid "Road type"
+msgstr "Rodzaj drogi"
+
+msgid "Paved: asphalt, concrete or setts, with the bends and the junction angles of a built road.\nDirt: a track between fields or through a forest. It bends tighter (3 m radius instead of 6 m), can be shorter (1 m instead of 2 m),\nleaves other roads at sharper angles (15 degrees instead of 30) and can turn back in a hairpin.\nMade dirt, a road with the default asphalt gets the field road texture and loses the white lines"
+msgstr "Utwardzona: asfalt, beton albo kostka, z łukami i kątami skrzyżowań jak na drodze budowanej.\nGruntowa: droga polna albo leśna. Skręca ciaśniej (promień 3 m zamiast 6 m), może być krótsza (1 m zamiast 2 m),\nodchodzi od innych dróg pod ostrzejszym kątem (15 stopni zamiast 30) i może zawrócić serpentyną.\nDroga z domyślnym asfaltem zmieniona na gruntową dostaje teksturę drogi polnej i traci białe linie"
+
 msgid "Left side"
 msgstr "Lewa strona"
 
@@ -14062,6 +14074,36 @@ msgstr "PPM wciśnięty, W / S"
 msgid "RMB held, A / D"
 msgstr "PPM wciśnięty, A / D"
 
+msgid "%zu drive with no switch"
+msgid_plural "%zu drives with no switch"
+msgstr[0] "%zu napęd bez zwrotnicy"
+msgstr[1] "%zu napędy bez zwrotnicy"
+msgstr[2] "%zu napędów bez zwrotnicy"
+
+msgid "Drives set to a switch the scenery hasn't got, left when a switch was deleted or renamed by hand or in an earlier editor: their events throw nothing.\nA click goes to the drive and selects it, Delete removes it; or give a switch its name"
+msgstr "Napędy ustawione na zwrotnicę, której w scenerii nie ma: zostały po zwrotnicy usuniętej lub przemianowanej ręcznie albo we wcześniejszym edytorze, ich eventy niczego nie przestawiają.\nKliknięcie przenosi do napędu i go zaznacza, Delete go usuwa; można też nadać jakiejś zwrotnicy jego nazwę"
+
+msgid "%s: no switch of this name"
+msgstr "%s: brak zwrotnicy o tej nazwie"
+
+msgid "%zu switch drive has no switch of its name: it's listed in the switch tool and marked red in the view"
+msgid_plural "%zu switch drives have no switch of their names: they're listed in the switch tool and marked red in the view"
+msgstr[0] "%zu napęd nie ma zwrotnicy o swojej nazwie: jest na liście w narzędziu zwrotnic i na czerwono w widoku"
+msgstr[1] "%zu napędy nie mają zwrotnic o swoich nazwach: są na liście w narzędziu zwrotnic i na czerwono w widoku"
+msgstr[2] "%zu napędów nie ma zwrotnic o swoich nazwach: są na liście w narzędziu zwrotnic i na czerwono w widoku"
+
+msgid "The drive %s isn't described for the editor: it may also set the speed or carry the ballast of the switch, so it's kept as it is"
+msgstr "Napęd %s nie ma opisu dla edytora: może też ustawiać prędkość albo nieść podsypkę zwrotnicy, więc zostaje bez zmian"
+
+msgid "The slip has the drive %s, not described for the editor, which may also set the speed or carry its ballast: it isn't laid anew"
+msgstr "Rozjazd krzyżowy ma napęd %s bez opisu dla edytora, który może też ustawiać prędkość albo nieść jego podsypkę: nie zostanie ułożony od nowa"
+
+msgid "Switch %s keeps its drive %s, which isn't described for the editor"
+msgstr "Zwrotnica %s zostaje przy swoim napędzie %s, który nie ma opisu dla edytora"
+
+msgid "A drive not described for the editor, as the one of a double switch, which may also set the speed or carry the ballast of the switch: the editor keeps it as it is, it stays where it is when the switch is moved and goes when the last switch it throws is deleted"
+msgstr "Napęd bez opisu dla edytora, np. rozjazdu krzyżowego, który może też ustawiać prędkość albo nieść podsypkę zwrotnicy: edytor go nie zmienia, zostaje na miejscu, gdy zwrotnica się przesuwa, i znika razem z ostatnią zwrotnicą, którą przestawia"
+
 # the wizard of a new scenery: the range of the aerial photos, given on the map and changed in the editor
 
 msgid "A fictional scenery needs no place on the map"
@@ -14270,6 +14312,198 @@ msgstr "Kursor rysowany w obrazie (stream)"
 
 msgid "The pointer drawn by the editor into the frame instead of the one of the system: seen by those watching a stream\nor a recording of the window (Discord, OBS, the capture of the system), which leave the system pointer out"
 msgstr "Wskaźnik rysowany przez edytor w klatce zamiast systemowego: widać go w streamie\ni w nagraniu okna (Discord, OBS, przechwytywanie systemowe), które pomijają wskaźnik systemu"
+
+msgid "Single model##brush"
+msgstr "Pojedynczy model##brush"
+
+msgid "Many models##brush"
+msgstr "Wiele modeli##brush"
+
+msgid "LMB: one model at the cross on the ground"
+msgstr "LPM: jeden model w miejscu krzyżyka na gruncie"
+
+msgid "Hold LMB: models in the circle along the cursor's path; one Ctrl+Z takes the whole stroke back"
+msgstr "Przytrzymaj LPM: modele w okręgu wzdłuż drogi kursora; jedno Ctrl+Z cofa całe pociągnięcie"
+
+msgid "Radius##brush"
+msgstr "Promień##brush"
+
+msgid "Random, anywhere in the circle"
+msgstr "Losowe"
+
+msgid "Uniform (grid)"
+msgstr "Równomierne (siatka)"
+
+msgid "Feathered to the edge"
+msgstr "Rozmyte do krawędzi"
+
+msgid "Fill##brush"
+msgstr "Wypełnienie##brush"
+
+msgid "Spacing##brush"
+msgstr "Odstęp##brush"
+
+msgid "The step of the grid the models stand on"
+msgstr "Krok siatki, na której stoją modele"
+
+msgid "The least distance between two models"
+msgstr "Najmniejsza odległość między dwoma modelami"
+
+msgid "Density##brush"
+msgstr "Gęstość##brush"
+
+msgid "%.1f per 100 m²"
+msgstr "%.1f na 100 m²"
+
+msgid "How many models a 100 m² the ground under the stroke gets, as many as the spacing lets in.\nGround the stroke has gone over gets no more when the cursor comes back over it"
+msgstr "Ile modeli na 100 m² dostaje teren pod pociągnięciem, o ile pozwala na to odstęp.\nTeren, po którym pociągnięcie już przeszło, nie dostaje więcej, gdy kursor na niego wraca"
+
+msgid "How many models a 100 m² the middle of the stroke gets, fewer and fewer towards its edge, as many as the spacing lets in.\nGround the stroke has gone over gets no more when the cursor comes back over it"
+msgstr "Ile modeli na 100 m² dostaje środek pociągnięcia, coraz mniej ku jego brzegowi, o ile pozwala na to odstęp.\nTeren, po którym pociągnięcie już przeszło, nie dostaje więcej, gdy kursor na niego wraca"
+
+msgid "Turn##brush"
+msgstr "Obrót##brush"
+
+msgid "Fixed##brushturn"
+msgstr "Stały##brushturn"
+
+msgid "Random##brushturn"
+msgstr "Losowy##brushturn"
+
+msgid "Angles x y z##brush"
+msgstr "Kąty x y z##brush"
+
+msgid "Each way x y z##brushturn"
+msgstr "W obie strony x y z##brushturn"
+
+msgid "Each model turned by a random angle up to this much each way: x and z tilt it, y turns it round (180: any way)"
+msgstr "Każdy model obrócony o losowy kąt do tylu stopni w obie strony: x i z go przechylają, y obraca wokół pionu (180: dowolnie)"
+
+msgid "Scale##brush"
+msgstr "Skala##brush"
+
+msgid "Fixed##brushscale"
+msgstr "Stała##brushscale"
+
+msgid "Random##brushscale"
+msgstr "Losowa##brushscale"
+
+msgid "Percent x y z##brush"
+msgstr "Procent x y z##brush"
+
+msgid "The same on every axis##brush"
+msgstr "Jednakowa na wszystkich osiach##brush"
+
+msgid "Each way##brushscale"
+msgstr "W obie strony##brushscale"
+
+msgid "Each way x y z##brushscale"
+msgstr "W obie strony x y z##brushscale"
+
+msgid "Each model scaled by a random share up to this much each way from its own size"
+msgstr "Każdy model przeskalowany losowo o tyle procent w obie strony od własnego rozmiaru"
+
+msgid "Brush: %zu models put; Ctrl+Z takes the whole stroke back"
+msgstr "Pędzel: postawiono %zu modeli; Ctrl+Z cofa całe pociągnięcie"
+
+msgid "Brush: a dab puts %d models at most; widen the spacing or narrow the circle for the rest"
+msgstr "Pędzel: jedno dotknięcie stawia najwyżej %d modeli; zwiększ odstęp albo zmniejsz koło, by objąć resztę"
+
+msgid "In a circle##brushshape"
+msgstr "W kole##brushshape"
+
+msgid "Along a line##brushshape"
+msgstr "Wzdłuż linii##brushshape"
+
+msgid "LMB: the points of the line; Enter puts the models, Backspace takes the last point back, Esc drops the line"
+msgstr "LPM: punkty linii; Enter stawia modele, Backspace cofa ostatni punkt, Esc porzuca linię"
+
+msgid "Width each side##brushline"
+msgstr "Szerokość w każdą stronę##brushline"
+
+msgid "How far to each side of the line the models go; 0: one row on the line itself"
+msgstr "Jak daleko w każdą stronę od linii sięgają modele; 0: jeden rząd na samej linii"
+
+msgid "Regular, in rows"
+msgstr "Regularnie, w rzędach"
+
+msgid "Irregular, anywhere in the band"
+msgstr "Nieregularnie, gdziekolwiek w pasie"
+
+msgid "Fill##brushline"
+msgstr "Wypełnienie##brushline"
+
+msgid "Spacing##brushline"
+msgstr "Odstęp##brushline"
+
+msgid "The step along the line and between the rows"
+msgstr "Krok wzdłuż linii i odstęp między rzędami"
+
+msgid "Irregularity##brushline"
+msgstr "Nieregularność##brushline"
+
+msgid "Each model moved off its place in the rows by up to this share of the spacing each way; 0: exactly in rows"
+msgstr "Każdy model przesunięty ze swojego miejsca w rzędzie o najwyżej taką część odstępu w każdą stronę; 0: dokładnie w rzędach"
+
+msgid "Density##brushline"
+msgstr "Gęstość##brushline"
+
+msgid "Fewer towards the edges##brushline"
+msgstr "Rzadziej ku krawędziom##brushline"
+
+msgid "Size at the edges##brushline"
+msgstr "Rozmiar na krawędziach##brushline"
+
+msgid "The size of the models at the edges of the band, as a share of their size on the line; between, it goes evenly from one to the other"
+msgstr "Rozmiar modeli na krawędziach pasa jako część ich rozmiaru na linii; pomiędzy zmienia się równomiernie od jednego do drugiego"
+
+msgid "Brush: a line needs two points at least"
+msgstr "Pędzel: linia potrzebuje co najmniej dwóch punktów"
+
+msgid "Brush: no models put along the line"
+msgstr "Pędzel: wzdłuż linii nie postawiono żadnego modelu"
+
+msgid "Brush: %zu models put along the line, the most one line puts; Ctrl+Z takes them back"
+msgstr "Pędzel: postawiono %zu modeli wzdłuż linii, najwięcej, ile stawia jedna linia; Ctrl+Z je cofa"
+
+msgid "Brush: %zu models put along the line; Ctrl+Z takes them back"
+msgstr "Pędzel: postawiono %zu modeli wzdłuż linii; Ctrl+Z je cofa"
+
+msgid "Track names outside of ASCII..."
+msgstr "Nazwy torów spoza ASCII..."
+
+msgid "The tracks whose names have Polish letters or other characters outside of ASCII, and what an ASCII name would collide with; nothing is changed"
+msgstr "Tory, których nazwy mają polskie litery lub inne znaki spoza ASCII, i z czym zderzyłaby się nazwa w ASCII; nic nie jest zmieniane"
+
+msgid "%zu track names have characters outside of ASCII; they work as they are, the list is in Tools"
+msgstr "%zu nazw torów ma znaki spoza ASCII; działają tak jak są, lista jest w menu Narzędzia"
+
+msgid "Track names outside of ASCII"
+msgstr "Nazwy torów spoza ASCII"
+
+msgid "These names work as they are and nothing here changes them. New names given in the editor are ASCII only. To give one of these tracks an ASCII name, rename it in the track properties: the memory cells and the includes which name it go along, the events named after it are listed there. A track named by a parameter of an include (From an include: yes) can't be renamed there: change that parameter in the line of the scenery which puts the include."
+msgstr "Te nazwy działają tak jak są i nic tutaj ich nie zmienia. Nowe nazwy nadawane w edytorze mogą mieć tylko znaki ASCII. Żeby dać któremuś z tych torów nazwę w ASCII, zmień ją we właściwościach toru: komórki pamięci i include'y, które go nazywają, zmienią się razem z nią, a eventy nazwane od niego są tam wypisane. Toru nazwanego parametrem include'a (Z include'a: tak) nie da się tam przemianować: zmień ten parametr w linii scenerii, która wstawia include."
+
+msgid "Check again"
+msgstr "Sprawdź ponownie"
+
+msgid "Tracks: %zu"
+msgstr "Torów: %zu"
+
+msgid "In ASCII"
+msgstr "W ASCII"
+
+msgid "Taken"
+msgstr "Zajęta"
+
+msgid "From an include"
+msgstr "Z include'a"
+
+msgid "In a file the editor writes"
+msgstr "W pliku zapisywanym przez edytor"
+
+msgid "The name can hold ASCII only: no Polish letters or other characters outside of it"
+msgstr "Nazwa może mieć tylko znaki ASCII: bez polskich liter i innych znaków spoza niego"
 
 msgid "Draws the imagery as part of the scene, so tracks, models and terrain in front of it hide it.\nIt is lit like the scene. Fully opaque, mouse placement lands on it as on any surface;\ntranslucent, it doesn't catch the mouse."
 msgstr "Rysuje zdjęcia jako część sceny, więc tory, modele i teren przed nimi je zasłaniają.\nJest oświetlone jak scena. W pełni kryjące łapie mysz przy wstawianiu jak każda powierzchnia;\nprzezroczyste nie łapie myszy."
@@ -15826,6 +16060,11 @@ msgstr "Nie udało się zapisać sieci trakcyjnej: jej plik \"%s\" jest plikiem 
 
 msgid "it's a part of the catenary, which is changed with the Catenary tool (F6)"
 msgstr "to część sieci trakcyjnej, którą zmienia się narzędziem Sieć trakcyjna (F6)"
+
+# scenery editor: moths at the lamps, made by the game
+
+msgid "it's made by the game while it runs (the moths at a lamp), not a part of the scenery"
+msgstr "to robi sama gra podczas jazdy (ćmy przy lampie), nie jest częścią scenerii"
 
 msgid "A part of the catenary: it's changed with the Catenary tool (F6)"
 msgstr "Część sieci trakcyjnej: zmienia się ją narzędziem Sieć trakcyjna (F6)"
@@ -18753,95 +18992,8 @@ msgstr "Nie udało się zapisać nodebank.txt"
 msgid "Written into nodebank.txt in the group chosen. The preview is made in the background and shows after reloading the node bank, or at the next start"
 msgstr "Zapisuje do nodebank.txt w wybranej grupie. Miniatura robi się w tle i pokaże się po przeładowaniu banku albo przy następnym uruchomieniu"
 
-msgid "Single model##brush"
-msgstr "Pojedynczy model##brush"
-
-msgid "Many models##brush"
-msgstr "Wiele modeli##brush"
-
-msgid "LMB: one model at the cross on the ground"
-msgstr "LPM: jeden model w miejscu krzyżyka na gruncie"
-
-msgid "Hold LMB: models in the circle along the cursor's path; one Ctrl+Z takes the whole stroke back"
-msgstr "Przytrzymaj LPM: modele w okręgu wzdłuż drogi kursora; jedno Ctrl+Z cofa całe pociągnięcie"
-
-msgid "Radius##brush"
-msgstr "Promień##brush"
-
-msgid "Random, anywhere in the circle"
-msgstr "Losowe"
-
-msgid "Uniform (grid)"
-msgstr "Równomierne (siatka)"
-
-msgid "Feathered to the edge"
-msgstr "Rozmyte do krawędzi"
-
-msgid "Fill##brush"
-msgstr "Wypełnienie##brush"
-
-msgid "Spacing##brush"
-msgstr "Odstęp##brush"
-
-msgid "The step of the grid the models stand on"
-msgstr "Krok siatki, na której stoją modele"
-
-msgid "The least distance between two models"
-msgstr "Najmniejsza odległość między dwoma modelami"
-
-msgid "Density##brush"
-msgstr "Gęstość##brush"
-
-msgid "%.1f per 100 m²"
-msgstr "%.1f na 100 m²"
-
 msgid "How many models a 100 m² the circle gets, as many as the spacing lets in"
 msgstr "Ile modeli na 100 m² dostaje okrąg, o ile pozwala na to odstęp"
-
-msgid "Turn##brush"
-msgstr "Obrót##brush"
-
-msgid "Fixed##brushturn"
-msgstr "Stały##brushturn"
-
-msgid "Random##brushturn"
-msgstr "Losowy##brushturn"
-
-msgid "Angles x y z##brush"
-msgstr "Kąty x y z##brush"
-
-msgid "Each way x y z##brushturn"
-msgstr "W obie strony x y z##brushturn"
-
-msgid "Each model turned by a random angle up to this much each way: x and z tilt it, y turns it round (180: any way)"
-msgstr "Każdy model obrócony o losowy kąt do tylu stopni w obie strony: x i z go przechylają, y obraca wokół pionu (180: dowolnie)"
-
-msgid "Scale##brush"
-msgstr "Skala##brush"
-
-msgid "Fixed##brushscale"
-msgstr "Stała##brushscale"
-
-msgid "Random##brushscale"
-msgstr "Losowa##brushscale"
-
-msgid "Percent x y z##brush"
-msgstr "Procent x y z##brush"
-
-msgid "The same on every axis##brush"
-msgstr "Jednakowa na wszystkich osiach##brush"
-
-msgid "Each way##brushscale"
-msgstr "W obie strony##brushscale"
-
-msgid "Each way x y z##brushscale"
-msgstr "W obie strony x y z##brushscale"
-
-msgid "Each model scaled by a random share up to this much each way from its own size"
-msgstr "Każdy model przeskalowany losowo o tyle procent w obie strony od własnego rozmiaru"
-
-msgid "Brush: %zu models put; Ctrl+Z takes the whole stroke back"
-msgstr "Pędzel: postawiono %zu modeli; Ctrl+Z cofa całe pociągnięcie"
 
 msgid "The names of %zu tracks had characters outside of ASCII (Polish letters and the like), they were changed to ASCII:"
 msgstr "UWAGA: nazwy %zu torów miały znaki spoza ASCII (polskie litery itp.), zamieniono je na ASCII:"
@@ -18935,69 +19087,6 @@ msgstr "Odśwież uprawy w palecie traw##fields"
 
 msgid "The kinds of the grass palette named as the crops take the plants of the crops as they are now: the ear, the colours, the light of the canopy, the reach. The fields sown with them change with them"
 msgstr "Rodzaje palety traw nazwane jak uprawy dostają obecne rośliny upraw: kłos, kolory, światło w łanie, zasięg. Pola obsiane nimi zmieniają się razem z nimi"
-
-msgid "Brush: a dab puts %d models at most; widen the spacing or narrow the circle for the rest"
-msgstr "Pędzel: jedno dotknięcie stawia najwyżej %d modeli; zwiększ odstęp albo zmniejsz koło, by objąć resztę"
-
-msgid "In a circle##brushshape"
-msgstr "W kole##brushshape"
-
-msgid "Along a line##brushshape"
-msgstr "Wzdłuż linii##brushshape"
-
-msgid "LMB: the points of the line; Enter puts the models, Backspace takes the last point back, Esc drops the line"
-msgstr "LPM: punkty linii; Enter stawia modele, Backspace cofa ostatni punkt, Esc porzuca linię"
-
-msgid "Width each side##brushline"
-msgstr "Szerokość w każdą stronę##brushline"
-
-msgid "How far to each side of the line the models go; 0: one row on the line itself"
-msgstr "Jak daleko w każdą stronę od linii sięgają modele; 0: jeden rząd na samej linii"
-
-msgid "Regular, in rows"
-msgstr "Regularnie, w rzędach"
-
-msgid "Irregular, anywhere in the band"
-msgstr "Nieregularnie, gdziekolwiek w pasie"
-
-msgid "Fill##brushline"
-msgstr "Wypełnienie##brushline"
-
-msgid "Spacing##brushline"
-msgstr "Odstęp##brushline"
-
-msgid "The step along the line and between the rows"
-msgstr "Krok wzdłuż linii i odstęp między rzędami"
-
-msgid "Irregularity##brushline"
-msgstr "Nieregularność##brushline"
-
-msgid "Each model moved off its place in the rows by up to this share of the spacing each way; 0: exactly in rows"
-msgstr "Każdy model przesunięty ze swojego miejsca w rzędzie o najwyżej taką część odstępu w każdą stronę; 0: dokładnie w rzędach"
-
-msgid "Density##brushline"
-msgstr "Gęstość##brushline"
-
-msgid "Fewer towards the edges##brushline"
-msgstr "Rzadziej ku krawędziom##brushline"
-
-msgid "Size at the edges##brushline"
-msgstr "Rozmiar na krawędziach##brushline"
-
-msgid "The size of the models at the edges of the band, as a share of their size on the line; between, it goes evenly from one to the other"
-msgstr "Rozmiar modeli na krawędziach pasa jako część ich rozmiaru na linii; pomiędzy zmienia się równomiernie od jednego do drugiego"
-
-msgid "Brush: a line needs two points at least"
-msgstr "Pędzel: linia potrzebuje co najmniej dwóch punktów"
-
-msgid "Brush: no models put along the line"
-msgstr "Pędzel: wzdłuż linii nie postawiono żadnego modelu"
-
-msgid "Brush: %zu models put along the line, the most one line puts; Ctrl+Z takes them back"
-msgstr "Pędzel: postawiono %zu modeli wzdłuż linii, najwięcej, ile stawia jedna linia; Ctrl+Z je cofa"
-
-msgid "Brush: %zu models put along the line; Ctrl+Z takes them back"
-msgstr "Pędzel: postawiono %zu modeli wzdłuż linii; Ctrl+Z je cofa"
 
 msgid "Brush: the scenery has no terrain of the Terrain mode to grow the 3D grass on or to paint"
 msgstr "Pędzel: sceneria nie ma terenu z trybu Teren, nie ma na czym sadzić trawy 3D ani malować"
@@ -19426,3 +19515,62 @@ msgstr "LPM: zaznacz punkt   Shift+LPM: dodaj punkt albo go odznacz   Del: usuń
 
 msgid "No presets: save one in the inspector of a track, Look, Sleeper models, Presets"
 msgstr "Brak zestawów: zapisz zestaw w inspektorze toru, Wygląd, Modele podkładów, Zestawy"
+
+msgid "Clods and hummocks of about 3 m over the whole surface, up to 20 cm high: a ploughed field, a trodden pasture.\nThe terrain under the surface gets a point every metre for them (and for waves shorter than 15 m), the files grow"
+msgstr "Grudy i kępy wielkości około 3 m na całej powierzchni, do 20 cm wysokości: zaorane pole, wydeptane pastwisko.\nTeren pod powierzchnią dostaje dla nich punkt co metr (także dla fal krótszych niż 15 m), pliki rosną"
+
+msgid "Transition (m)##fields"
+msgstr "Przejście (m)##fields"
+
+msgid "Metres across the edge the material passes into the one around over, half of them inside the field.\nThe paint of the terrain is kept every metre (every 0.5 m in the chunks converted to 0.5 m), narrower comes out in steps"
+msgstr "Na ilu metrach w poprzek krawędzi materiał przechodzi w otoczenie, połowa z nich w środku pola.\nMalowanie terenu jest zapisywane co metr (co 0,5 m w chunkach przerobionych na 0,5 m), węższe wychodzi schodkami"
+
+msgid "Noise of the edge (m)##fields"
+msgstr "Szum krawędzi (m)##fields"
+
+msgid "Waves of the noise (m)##fields"
+msgstr "Fale szumu (m)##fields"
+
+msgid "3D grass under it##fields"
+msgstr "Trawa 3D pod spodem##fields"
+
+msgid "Texture turned by (deg)##fields"
+msgstr "Obrót tekstury (st.)##fields"
+
+msgid "The embankments and the cuttings of the formation modifiers not drawn with a ruler: the formation and the edges of the track bed stay as designed, the slopes and their foot wander, get gentler here and there and meet the ground softly"
+msgstr "Nasypy i przekopy modyfikatorów torowiska nie jak spod linijki: korona i krawędzie torowiska zostają według projektu, a skarpy i ich podnóże falują, miejscami łagodnieją i miękko schodzą w teren"
+
+msgid "How far the foot of the slope goes in and out of the line of the slope"
+msgstr "Jak daleko podnóże skarpy wychodzi przed linię skarpy i cofa się za nią"
+
+msgid "Around the camera##natural"
+msgstr "Wokół kamery##natural"
+
+msgid "The whole scenery##natural"
+msgstr "Cała sceneria##natural"
+
+msgid "m##natural"
+msgstr "m##natural"
+
+msgid "The terrain under the modifiers is shaped anew; Ctrl+Z takes it back"
+msgstr "Teren pod modyfikatorami zostaje ukształtowany od nowa; Ctrl+Z cofa"
+
+msgid "Fields: %zu"
+msgstr "Pola: %zu"
+
+msgid "Puts the outline of the field back as the outline being drawn"
+msgstr "Przywraca obrys pola jako rysowany obrys"
+
+msgid "Puts the outline of the field back as the outline being drawn; cut out again, it changes this field"
+msgstr "Wstawia obrys pola z powrotem jako rysowany obrys; wycięcie go zmienia to pole"
+msgid "Camera speed"
+msgstr "Prędkość kamery"
+
+msgid "The name of the catenary file can't have spaces, ';', quotes, ':' or \"..\" in it, nor start with a slash: the directive including it couldn't read it"
+msgstr "Nazwa pliku sieci trakcyjnej nie może zawierać spacji, ';', cudzysłowów, ':' ani \"..\" ani zaczynać się ukośnikiem: dyrektywa dołączająca plik nie odczytałaby jej"
+
+msgid "The terrain couldn't be saved: %s. The catenary files are written already, the scenery files aren't: save again once it's fixed"
+msgstr "Nie udało się zapisać terenu: %s. Pliki sieci trakcyjnej są już zapisane, pliki scenerii nie: zapisz ponownie po usunięciu przyczyny"
+
+msgid "Files of the terrain or of the catenary may be written already, the scenery files aren't: save again once it's fixed"
+msgstr "Pliki terenu lub sieci trakcyjnej mogą być już zapisane, pliki scenerii nie: zapisz ponownie po usunięciu przyczyny"
