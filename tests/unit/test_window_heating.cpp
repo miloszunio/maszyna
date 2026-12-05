@@ -42,17 +42,17 @@ TEST_CASE("window heating: fitted, the windscreens are heated once switched on w
 	REQUIRE(wagon.WindowHeating.fitted);
 	CHECK_FALSE(wagon.WindowHeating.is_enabled);
 
-	wagon.lowVoltage.power24vAvailable = true;
+	wagon.lowVoltage.Set24vAvailableForTest(true);
 	CHECK_FALSE(wagon.windows_heated());
 	CHECK(wagon.WindowHeatingSwitch(true));
 	CHECK_FALSE(wagon.WindowHeatingSwitch(true));
 	CHECK(wagon.windows_heated());
 
 	// no low voltage, no heating
-	wagon.lowVoltage.power24vAvailable = false;
-	wagon.lowVoltage.power110vAvailable = false;
+	wagon.lowVoltage.Set24vAvailableForTest(false);
+	wagon.lowVoltage.Set110vAvailableForTest(false);
 	CHECK_FALSE(wagon.windows_heated());
-	wagon.lowVoltage.power110vAvailable = true;
+	wagon.lowVoltage.Set110vAvailableForTest(true);
 	CHECK(wagon.windows_heated());
 
 	CHECK(wagon.WindowHeatingSwitch(false));

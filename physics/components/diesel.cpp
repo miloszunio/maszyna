@@ -228,7 +228,7 @@ bool physics::Vehicle::WindowHeatingSwitch(bool const State)
 
 bool physics::Vehicle::windows_heated() const
 {
-	return (false == WindowHeating.fitted) || (WindowHeating.is_enabled && (lowVoltage.power24vAvailable || lowVoltage.power110vAvailable));
+	return (false == WindowHeating.fitted) || (WindowHeating.is_enabled && lowVoltage.IsAvailable());
 }
 
 // water circuits link state toggle

@@ -24,6 +24,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/utilities.h"
 #include "vehicle/DynObj.h"
 #include "vehicle/Train.h"
+#include "physics/vehicle.h"
 
 #include <algorithm>
 #include <functional>
@@ -1172,7 +1173,7 @@ void windscreen_water::dress_outside(TModel3d &Model)
 float windscreen_water::virtual_wipers(physics::Vehicle const &Mover, double const Seconds)
 {
 	// a sweep there and back runs on; switched off, the blades finish it and rest
-	auto const running{(Mover.WiperSwitchPos() > 0) && Mover.lowVoltage.batteryOn};
+	auto const running{(Mover.WiperSwitchPos() > 0) && Mover.lowVoltage.IsBatteryOn()};
 	if (running || (m_wiperphase > 0.0))
 	{
 		m_wiperphase += std::max(Seconds, 0.0) / (Mover.WiperSwitchPos() >= 2 ? VIRTUAL_FAST : VIRTUAL_SLOW);
