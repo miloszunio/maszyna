@@ -851,7 +851,28 @@ void main()
             }
         }
 
-        // ============================================================
+        // ===================================================================
+        // 3. rivulets of this pixel's cells: the layer of gravity and, at speed, the one of the air
+        // ===================================================================
+#if WS_PROFILE != 2
+        wsSetLayer(0);
+        drawRivulet(hit, getRiv(sCell, sCW, sCH, gridSize), sUVl, wsToLayerDir(wsRd1), wsToLayerDir(wsRd2));
+        if (wsWindShare > 0.001)
+        {
+            for (int wl = 1; wl <= wind_layers; ++wl)
+            {
+                vec2 wc = vec2(sCW * wind_cell_scale, sCH * ((wl == wind_layers) && (wl > 1) ? wind_long_run : wind_run_scale));
+                wsSetLayer(wl);
+                // every further layer: its cells shifted aside, drops of its own
+                vec2 sUVw  = wsToLayer(sUVg) + fract(vec2(0.5, 0.618) * float(wl - 1)) * wc;
+                Riv  rivW  = getRiv(floor(sUVw / wc), wc.x, wc.y, gridSize);
+                drawRivulet(hit, rivW, sUVw, wsToLayerDir(wsRd1), wsToLayerDir(wsRd2));
+            }
+            wsSetLayer(0);
+        }
+#endif
+    }
+
     // ---- the frame of the glass, the change of the view and the lens, for the shading (uniform flow again) ----
     vec2  sxy         = f_pos.xy / max(-f_pos.z, 1e-3);
     float pxPerSlope  = 1.0 / max(max(length(dFdx(sxy)), length(dFdy(sxy))), 1e-6);
