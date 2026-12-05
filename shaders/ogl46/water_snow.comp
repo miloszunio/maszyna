@@ -322,12 +322,16 @@ void main()
 	// (only on a bare glass: a flake sticks to the snow already there)
 	float dry = (1.0 - smoothstep(0.1, 0.4, wet)) * (1.0 - smoothstep(-3.0, 0.0, water_up.w)) * (1.0 - smoothstep(0.05, 0.3, state.x));
 	float sticking = 1.0 - 0.15 * smoothstep(5.0, 25.0, speed) * dry;
-	float landings = water_snow.x * SNOW_FALL_SHARE / max(water_air.w, 0.1) * facing * area * seconds * sticking;
+	// the flakes by the temperature of the air, as the falling snow (gpu_particles): big wet ones near zero, colder ever smaller
+	// and more of them for the same snow, powder in a frost below about -12 C
+	float flakesize = 1.0 - 0.75 * clamp((-1.0 - water_up.w) / 11.0, 0.0, 1.0);
+	float flakewater = flakesize * flakesize * flakesize;
+	float landings = water_snow.x * SNOW_FALL_SHARE / max(water_air.w, 0.1) * facing * area * seconds * sticking / flakewater;
 	vec4 random = water_random(place, snow_slot, water_counts.x, 0x5e0du);
 	float count = min(floor(landings) + ((random.x < fract(landings)) ? 1.0 : 0.0), 4.0);
 	if (count > 0.0)
 	{
-		float water = count * mix(SNOW_FLAKE_LEAST, SNOW_FLAKE_MOST, random.y * random.y); // mm3
+		float water = count * mix(SNOW_FLAKE_LEAST, SNOW_FLAKE_MOST, random.y * random.y) * flakewater; // mm3
 		// the share of a wet flake already water (near zero)
 		float melting = SNOW_WET_FLAKES * smoothstep(-4.0, 0.5, water_up.w);
 		float added = water * (1.0 - melting) / SNOW_FRESH / max(area * 1e6, 1e-3); // mm of fresh snow over the texel
