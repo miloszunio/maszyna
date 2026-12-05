@@ -159,8 +159,9 @@ float water_flake(float volume)
 float water_melt_time(float warm, float shape, bool heated, float heavy)
 {
 	float crowd = clamp(heavy, 0.0, 1.0);
+	// a heated glass: the wires in it melt every flake into a drop in 4 to 7 seconds, whatever the air and the snowfall
 	if (heated)
-		return ((warm > 0.5) ? mix(3.0, 10.0, shape) / (1.0 + 0.25 * warm) : mix(15.0, 45.0, shape)) * (1.0 + 3.0 * crowd);
+		return mix(4.0, 7.0, shape);
 	return ((warm > 0.5) ? mix(60.0, 180.0, shape) / (1.0 + 0.15 * warm) : mix(300.0, 900.0, shape) * (1.0 + 0.05 * min(-warm, 20.0))) * (1.0 + crowd);
 }
 

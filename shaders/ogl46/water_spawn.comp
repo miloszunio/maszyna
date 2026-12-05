@@ -37,7 +37,10 @@ void main()
 	if (water_step.w > 0.5)
 	{
 		// a flake, a few mm of snow holding a little water
-		water_add(slot, seed, uv, mix(0.1, 0.7, s.x) * scale * scale * scale, 0.0, s.y, true);
+		// smaller in the cold (water_up.w the air, C): the big wet flakes near zero, the powder of a frost below about -12 C, the
+		// same share of the size as the falling snow (gpu_particles); more of them come for the same snow (windscreen_water)
+		float flakesize = 1.0 - 0.75 * clamp((-1.0 - water_up.w) / 11.0, 0.0, 1.0);
+		water_add(slot, seed, uv, mix(0.1, 0.7, s.x) * scale * scale * scale * flakesize * flakesize * flakesize, 0.0, s.y, true);
 		return;
 	}
 	// the diameter of the raindrop, mm: above the least landing as a drop of its own they go as Marshall-Palmer (exponential)

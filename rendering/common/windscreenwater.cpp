@@ -826,19 +826,15 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 		GfxRenderer->Texture(m_nowipers).make_from_memory(4, 4, none.data());
 	}
 	auto const diffuse{std::string{GfxRenderer->Texture(source->textures[0]).get_name()}};
-	// the shader of the weather of now: in the snow the one of the snow, as the snow: block of the materials of the glasses gives it.
-	// no block of the weather here: a material without a .mat isn't read again when the weather changes, it is made anew
-	// (refound_for_weather())
+	// the glass of the simulation of the water in every weather (mat_rain_windscreen_sim.frag): the raindrops and the flakes land
+	// as drops of the simulation, a flake sticks and melts into a drop (water_melt_time()), the drops run down and the wipers take
+	// them. (no block of the weather: a material without a .mat isn't read again when the weather changes)
 	m_foundsnow = (Global.Weather == "snow:");
-	auto const definition{(m_foundsnow ? std::string{"shader: snow_windscreen\n"
-	                                                 "texture_raindropsatlas: textures/fx/snow-atlas\n"
-	                                                 "texture_normalmap: textures/fx/snow_normalmap\n"
-	                                                 "param_raindrop_grid_size: 70\n"}
-	                                   : std::string{"shader: rain_windscreen\n"
-	                                                 "texture_raindropsatlas: textures/fx/raindrops-atlas\n"
-	                                                 "texture_normalmap: textures/fx/raindrops_normalmap\n"}) +
-	                      "texture_diffuse: " + diffuse +
+	auto const definition{"shader: rain_windscreen_sim\n"
+	                      "texture_diffuse: " +
+	                      diffuse +
 	                      "\n"
+	                      "texture_raindropsatlas: textures/fx/raindrops-atlas\n"
 	                      "texture_wipermask: internal_src:windscreen/nowipers\n"};
 	auto const glass{m_host.create("internal_src:windscreen/" + Kind + (m_foundsnow ? "-snow/" : "/") + source->GetName(), definition)};
 	// a glass of either weather: the rain_windscreen of the rain may have no slot of the water, the one of the snow has its own
@@ -1069,7 +1065,9 @@ void windscreen_water::update(double const Seconds)
 		auto const water{rate / 3600.f * 1e6f}; // mm3 a second on a square metre
 		if (snow)
 		{
-			perground = water * 0.25f / FLAKE_WATER;
+			// the flakes smaller in the cold (water_spawn.comp), so more of them for the same snow
+			auto const flakesize{1.f - 0.75f * std::clamp((-1.f - Global.AirTemperature) / 11.f, 0.f, 1.f)};
+			perground = water * 0.25f / FLAKE_WATER / (flakesize * flakesize * flakesize);
 		}
 		else
 		{
