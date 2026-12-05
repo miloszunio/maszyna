@@ -34,7 +34,8 @@ layout(std140, binding = WATER_UBO_BINDING) uniform water_ubo
 	// the blades now and at the step before: 0 .. 1 across their sweep, below 0 where there's none
 	vec4 water_blades_now;
 	vec4 water_blades_before;
-	// x: the smallest diameter of a raindrop landing as a drop of its own, mm, y: 1 / the mean of the diameters above it, 1 / mm
+	// x: the smallest diameter of a raindrop landing as a drop of its own, mm, y: 1 / the mean of the diameters above it, 1 / mm,
+	// w: 1 when the glasses aren't heated (the flakes melt only in the air, water_melt_time())
 	vec4 water_rain;
 	// x: random seed of the step, y: the most landings tried on a glass, z: the glass a single glass pass works on
 	uvec4 water_counts;
@@ -56,8 +57,10 @@ const float WATER_HOLD = 0.5;
 const float WATER_VISCOUS = 1.3;
 // the share of the speed of the air the drops feel in the slow layer at the glass, and of the air meeting the glass head on
 // which turns up along it
-const float WATER_BOUNDARY = 0.3;
-const float WATER_HEAD_ON = 0.35;
+const float WATER_BOUNDARY = 0.5;
+const float WATER_HEAD_ON = 0.25;
+// the share of the water and the snow a blade of the wipers leaves on the glass where it goes over it
+const float WATER_WIPE_LEFT = 0.05;
 // the drops below this much water (mm3) dry at once; a raindrop or a droplet of a splash smaller than WATER_SEEN (0.5 mm across
 // its footprint, hardly a pixel) landing where there's no drop is left to the mist of the glass
 const float WATER_LEAST = 0.004;

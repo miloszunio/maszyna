@@ -52,8 +52,10 @@ void TTrain::OnCommand_wiperswitchincrease(TTrain *Train, command_data const &Co
 	if (Command.action == GLFW_PRESS)
 	{
 		Train->occupied->SetWiperSwitchPos(Train->occupied->WiperSwitchPos() + 1);
-		if (Train->occupied->WiperSwitchPos() > Train->occupied->WiperListSize - 1)
-			Train->occupied->SetWiperSwitchPos(Train->occupied->WiperListSize - 1);
+		// without a list of its own the switch runs the virtual wipers of the glasses (gfx::windscreen_water): off, slow, fast
+		auto const positions{Train->occupied->WiperListSize > 0 ? Train->occupied->WiperListSize : 3};
+		if (Train->occupied->WiperSwitchPos() > positions - 1)
+			Train->occupied->SetWiperSwitchPos(positions - 1);
 
 		// Visual feedback
 		Train->ggWiperSw.UpdateValue(static_cast<float>(Train->occupied->WiperSwitchPos()), Train->dsbSwitch);

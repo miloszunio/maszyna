@@ -808,7 +808,7 @@ class Vehicle
 
 	TDESchemeTable DElist;
 	TWiperSchemeTable WiperList;
-	int WiperListSize;
+	int WiperListSize{0};
 
 	double Vadd = 1.0;
 	int RelayType = 0;
@@ -935,6 +935,15 @@ class Vehicle
 	water_pump WaterPump;
 	water_heater WaterHeater;
 	bool const &WaterCircuitsLink() const { return waterCircuitsLink; } // optional connection between water circuits
+	// the heating of the windscreens of the cabs, which melts the snow lying on them (gfx::windscreen_water). Fitted where the
+	// .fiz says so (Clima: WindowHeating=Yes) or a cab of the vehicle has its switch (windowheating_sw: in the .mmd); a vehicle
+	// with neither has its windscreens heated all the time, as before the heating was there
+	struct window_heating
+	{
+		bool fitted{false};
+		bool is_enabled{false}; // switched on
+	};
+	window_heating WindowHeating;
 	ByEnd<cooling_fan> MotorBlowers;
 	door_data Doors;
 	float DoorsOpenWithPermitAfter{-1.f}; // remote open if permit button is held for specified time. NOTE: separate from door data as its cab control thing
@@ -1621,6 +1630,10 @@ class Vehicle
 	bool WaterPumpSwitchOff(bool State, range_t const Notify = range_t::consist); // water pump state toggle
 	bool WaterHeaterBreakerSwitch(bool State, range_t const Notify = range_t::consist); // water heater breaker state toggle
 	bool WaterHeaterSwitch(bool State, range_t const Notify = range_t::consist); // water heater state toggle
+	// the heating of the windscreens switched on or off, in this vehicle only; returns whether it changed
+	bool WindowHeatingSwitch(bool State);
+	// whether the windscreens are heated: always without the heating fitted, otherwise switched on and with the low voltage there
+	bool windows_heated() const;
 	bool WaterCircuitsLinkSwitch(bool State, range_t const Notify = range_t::consist); // water circuits link state toggle
 	bool FuelPumpSwitch(bool State, range_t const Notify = range_t::consist); // fuel pump state toggle
 	bool FuelPumpSwitchOff(bool State, range_t const Notify = range_t::consist); // fuel pump state toggle

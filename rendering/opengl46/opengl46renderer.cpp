@@ -161,7 +161,8 @@ bool opengl46_renderer::Init(GLFWwindow *Window)
 	m_window = Window;
 
 	gl::glsl_common_setup();
-	m_windscreenwater.set_host({[this](material_handle const Material) { return &m_materials.material(Material); }});
+	m_windscreenwater.set_host({[this](material_handle const Material) { return &m_materials.material(Material); },
+	                            [this](std::string const &Name, std::string const &Definition) { return m_materials.create_from_text(Name, Definition); }});
 
 	if (true == Global.ScaleSpecularValues)
 	{
@@ -1711,7 +1712,7 @@ void opengl46_renderer::Render_pass(viewport_config &vp, rendermode const Mode)
 			float percipitation_intensity = glm::saturate(Global.Overcast - 1.);
 			scene_ubs.rain_params.x = percipitation_intensity; // % amount of droplets
 			scene_ubs.rain_params.y = glm::mix(15., 1., percipitation_intensity); // Regeneration time
-			scene_ubs.rain_params.z = (Global.Weather == "snow:" ? 1.f : 0.f); // flakes on the glass in place of the drops
+			scene_ubs.rain_params.z = gfx::glass_precipitation(); // flakes on the glass in place of the drops, 2 where it isn't heated
 			scene_ubs.rain_params.w = Global.AirTemperature; // how fast the flakes melt
 			{
 				// the air the drops on the glass are blown with: the wind as the particles drift with it, less the velocity of the

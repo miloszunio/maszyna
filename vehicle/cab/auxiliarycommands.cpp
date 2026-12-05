@@ -365,6 +365,43 @@ void TTrain::OnCommand_gensetdisable(TTrain *Train, command_data const &Command)
 	}
 }
 
+// the heating of the windscreens of the vehicle the cab is in, a two-state switch
+void TTrain::OnCommand_windowheatingtoggle(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	if (false == Train->occupied->WindowHeating.is_enabled)
+	{
+		OnCommand_windowheatingenable(Train, Command);
+	}
+	else
+	{
+		OnCommand_windowheatingdisable(Train, Command);
+	}
+}
+
+void TTrain::OnCommand_windowheatingenable(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	Train->ggWindowHeatingButton.UpdateValue(1.0, Train->dsbSwitch);
+	Train->occupied->WindowHeatingSwitch(true);
+}
+
+void TTrain::OnCommand_windowheatingdisable(TTrain *Train, command_data const &Command)
+{
+	if (Command.action != GLFW_PRESS)
+	{
+		return;
+	}
+	Train->ggWindowHeatingButton.UpdateValue(0.0, Train->dsbSwitch);
+	Train->occupied->WindowHeatingSwitch(false);
+}
+
 void TTrain::OnCommand_waterheaterbreakertoggle(TTrain *Train, command_data const &Command)
 {
 

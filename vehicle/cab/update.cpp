@@ -1532,6 +1532,7 @@ void TTrain::updateAuxiliaryButtons(bool const lowvoltagepower)
 	ggOilFuelPumpButton.Update();
 	ggTractionModeSwitch.Update();
 	ggGensetButton.Update();
+	ggWindowHeatingButton.Update();
 	ggMotorBlowersFrontButton.Update();
 	ggMotorBlowersRearButton.Update();
 	ggMotorBlowersAllOffButton.Update();

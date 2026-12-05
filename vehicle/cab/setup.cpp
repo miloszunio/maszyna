@@ -774,6 +774,7 @@ void TTrain::clear_cab_controls()
 	ggOilFuelPumpButton.Clear();
 	ggTractionModeSwitch.Clear();
 	ggGensetButton.Clear();
+	ggWindowHeatingButton.Clear();
 	ggMotorBlowersFrontButton.Clear();
 	ggMotorBlowersRearButton.Clear();
 	ggMotorBlowersAllOffButton.Clear();
@@ -1141,6 +1142,8 @@ void TTrain::set_cab_controls(int const Cab)
 	{
 		ggGensetButton.PutValue(controlled->Genset.is_enabled ? 1.f : 0.f);
 	}
+	// heating of the windscreens
+	ggWindowHeatingButton.PutValue(occupied->WindowHeating.is_enabled ? 1.f : 0.f);
 	// traction motor fans
 	if (ggMotorBlowersFrontButton.type() != TGaugeType::push)
 	{
@@ -1482,6 +1485,7 @@ bool TTrain::initialize_gauge(cParser &Parser, std::string const &Label, int con
 	                                                          {"oilfuelpump_sw:", ggOilFuelPumpButton},
 	                                                          {"tractionmode_sw:", ggTractionModeSwitch},
 	                                                          {"genset_sw:", ggGensetButton},
+	                                                          {"windowheating_sw:", ggWindowHeatingButton},
 	                                                          {"oilpressb:", ggOilPressB},
 	                                                          {"motorblowersfront_sw:", ggMotorBlowersFrontButton},
 	                                                          {"motorblowersrear_sw:", ggMotorBlowersRearButton},
@@ -1600,6 +1604,11 @@ bool TTrain::initialize_gauge(cParser &Parser, std::string const &Label, int con
 	                                                          {"pantvalvesupdate_bt:", ggPantValvesUpdate},
 	                                                          {"pantvalvesoff_bt:", ggPantValvesOff},
 	                                                          {"wipers_sw:", ggWiperSw}};
+	if (Label == "windowheating_sw:")
+	{
+		// a cab with the switch: the vehicle has the heating of the windscreens, which is off until switched on
+		occupied->WindowHeating.fitted = true;
+	}
 	{
 		auto const lookup{gauges.find(Label)};
 		if (lookup != gauges.end())

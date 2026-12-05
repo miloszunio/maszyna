@@ -1089,6 +1089,11 @@ void physics::Vehicle::LoadFIZ_Clima(std::string const &line)
 	LoadFIZ_PowerParamsDecode(HeatingPowerSource, "H", line);
 	AlterHeatPowerSource.SourceType = LoadFIZ_SourceDecode(extract_value("AlterHeating", line));
 	LoadFIZ_PowerParamsDecode(AlterHeatPowerSource, "AlterH", line);
+	// the heating of the windscreens, optional: without it they are heated all the time
+	if (ToLower(extract_value("WindowHeating", line)) == "yes")
+	{
+		WindowHeating.fitted = true;
+	}
 }
 
 void physics::Vehicle::LoadFIZ_Power(std::string const &Line)

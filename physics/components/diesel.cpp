@@ -216,6 +216,21 @@ bool physics::Vehicle::WaterHeaterSwitch(bool State, range_t const Notify)
 	return WaterHeater.is_enabled != initialstate;
 }
 
+bool physics::Vehicle::WindowHeatingSwitch(bool const State)
+{
+	if (WindowHeating.is_enabled == State)
+	{
+		return false;
+	}
+	WindowHeating.is_enabled = State;
+	return true;
+}
+
+bool physics::Vehicle::windows_heated() const
+{
+	return (false == WindowHeating.fitted) || (WindowHeating.is_enabled && (lowVoltage.power24vAvailable || lowVoltage.power110vAvailable));
+}
+
 // water circuits link state toggle
 bool physics::Vehicle::WaterCircuitsLinkSwitch(bool State, range_t const Notify)
 {
