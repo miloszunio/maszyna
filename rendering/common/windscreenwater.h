@@ -188,6 +188,19 @@ class windscreen_water
 	// the glasses found by their shape: the windscreens (true) and the side windows (false); only their triangles at the outside of
 	// the cab are laid into their maps, the glasses of the gauges of the same submodel left out
 	std::unordered_map<material_handle, bool> m_foundahead; // the glasses found by their shape on a vehicle without wipers have virtual ones
+	// the glasses found by their shape, made anew with the shader of the other weather when it changes between the snow and the rest
+	// (their materials have no .mat to be read again, as the ones of the files are)
+	struct found_group
+	{
+		material_handle source{null_handle};
+		std::string kind;
+		std::vector<TSubModel *> submodels;
+		bool ahead{false};
+	};
+	std::vector<found_group> m_foundgroups;
+	bool m_foundsnow{false}; // the weather the glasses found by their shape were made for
+	// the glasses found by their shape made for the weather of now when it changed: true when they were
+	bool refound_for_weather();
 	double m_wiperphase{0.0}; // of their sweep there and back, 0..1
 	std::uint32_t m_step{0};
 	std::uint32_t m_tries{0}; // landings tried in the last step, all glasses

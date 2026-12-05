@@ -790,6 +790,7 @@ std::vector<material_handle> windscreen_water::find_glasses(TSubModel *Root, glm
 		for (auto *submodel : *group)
 			submodel->m_material = glass;
 		m_foundahead[glass] = (group == &ahead);
+		m_foundgroups.push_back(found_group{best, group == &ahead ? "ahead" : "aside", *group, group == &ahead});
 		result.push_back(glass);
 	}
 	return result;
@@ -814,21 +815,21 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 		GfxRenderer->Texture(m_nowipers).make_from_memory(4, 4, none.data());
 	}
 	auto const diffuse{std::string{GfxRenderer->Texture(source->textures[0]).get_name()}};
-	auto const definition{"shader: rain_windscreen\n"
-	                      "texture_diffuse: " +
-	                      diffuse +
+	// the shader of the weather of now: in the snow the one of the snow, as the snow: block of the materials of the glasses gives it.
+	// no block of the weather here: a material without a .mat isn't read again when the weather changes, it is made anew
+	// (refound_for_weather())
+	m_foundsnow = (Global.Weather == "snow:");
+	auto const definition{(m_foundsnow ? std::string{"shader: snow_windscreen\n"
+	                                                 "texture_raindropsatlas: textures/fx/snow-atlas\n"
+	                                                 "texture_normalmap: textures/fx/snow_normalmap\n"
+	                                                 "param_raindrop_grid_size: 70\n"}
+	                                   : std::string{"shader: rain_windscreen\n"
+	                                                 "texture_raindropsatlas: textures/fx/raindrops-atlas\n"
+	                                                 "texture_normalmap: textures/fx/raindrops_normalmap\n"}) +
+	                      "texture_diffuse: " + diffuse +
 	                      "\n"
-	                      "texture_raindropsatlas: textures/fx/raindrops-atlas\n"
-	                      "texture_normalmap: textures/fx/raindrops_normalmap\n"
-	                      "texture_wipermask: internal_src:windscreen/nowipers\n"
-	                      // in the snow the glass takes the shader of the snow, as the materials of the glasses do (a snow: block)
-	                      "snow: {\n"
-	                      "shader: snow_windscreen\n"
-	                      "texture_raindropsatlas: textures/fx/snow-atlas\n"
-	                      "texture_normalmap: textures/fx/snow_normalmap\n"
-	                      "param_raindrop_grid_size: 70\n"
-	                      "}\n"};
-	auto const glass{m_host.create("internal_src:windscreen/" + Kind + "/" + source->GetName(), definition)};
+	                      "texture_wipermask: internal_src:windscreen/nowipers\n"};
+	auto const glass{m_host.create("internal_src:windscreen/" + Kind + (m_foundsnow ? "-snow/" : "/") + source->GetName(), definition)};
 	// a glass of either weather: the rain_windscreen of the rain may have no slot of the water, the one of the snow has its own
 	auto const *made{glass != null_handle ? m_host.material(glass) : nullptr};
 	if ((made == nullptr) || (made->shader == nullptr) || (made->shader->texture_conf.count("wipermask") == 0))
@@ -837,6 +838,27 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 		return null_handle;
 	}
 	return glass;
+}
+
+bool windscreen_water::refound_for_weather()
+{
+	auto const snowing{Global.Weather == "snow:"};
+	if (m_foundgroups.empty() || (snowing == m_foundsnow))
+	{
+		return false;
+	}
+	m_foundahead.clear();
+	for (auto const &group : m_foundgroups)
+	{
+		auto const glass{glass_material(group.source, group.kind)};
+		if (glass == null_handle)
+			continue;
+		for (auto *submodel : group.submodels)
+			submodel->m_material = glass;
+		m_foundahead[glass] = group.ahead;
+	}
+	m_foundsnow = snowing;
+	return true;
 }
 
 void windscreen_water::lay_wipers(std::vector<found_glass> const &Glasses)
@@ -925,7 +947,8 @@ void windscreen_water::update(double const Seconds)
 	auto *cab{vehicle != nullptr ? vehicle->mdKabina : nullptr};
 	// a material of the glasses of another kind: the weather changed, the materials have the shaders of the other weather (the
 	// snow comes with the shader of the snow and goes with it)
-	auto const changed{std::ranges::any_of(m_kinds, [this](auto const &Kind) { return glass_kind(m_host.material(Kind.first)) != Kind.second; })};
+	auto const reweathered{refound_for_weather()};
+	auto const changed{reweathered || std::ranges::any_of(m_kinds, [this](auto const &Kind) { return glass_kind(m_host.material(Kind.first)) != Kind.second; })};
 	if ((vehicle != m_vehicle) || (cab != m_cab) || changed)
 	{
 		// another cab: its glasses dry
