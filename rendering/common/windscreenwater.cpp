@@ -13,6 +13,7 @@ http://mozilla.org/MPL/2.0/.
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <format>
 
 #include "model/Model3d.h"
 #include "model/material.h"
@@ -45,6 +46,7 @@ float constexpr RAIN_FALL{7.f};
 float constexpr SNOW_FALL{1.1f};
 // the share of the wind the rain drifts with (as the particles of the rain and the snow)
 double constexpr WIND_SHARE{0.5};
+double constexpr SNOW_WIND_SHARE{0.9};
 // the smallest raindrop landing as a drop of its own, mm: the smaller ones are the mist of the wet glass
 float constexpr LEAST_DROP{0.5f};
 // the water a flake of snow brings, mm3 on average (water_spawn.comp: 0.3 .. 2.5)
@@ -441,6 +443,13 @@ void lay_blade(glass_plane const &Plane, std::vector<bool> const &On, glm::vec2 
 	}
 }
 
+// whether the heating of the windscreens is on: switched on, with the power where the vehicle has it (Clima: WindowHeating, a
+// windowheating_sw: in the cab); a vehicle without it fitted has it switched by the key alone, off until it is
+bool heating_on(physics::Vehicle const &Vehicle)
+{
+	return Vehicle.WindowHeating.is_enabled && ((false == Vehicle.WindowHeating.fitted) || Vehicle.lowVoltage.IsAvailable());
+}
+
 } // namespace
 
 bool cab_windows_heated()
@@ -642,7 +651,9 @@ void windscreen_water::build(TModel3d &Cab)
 		{
 			if (axes[texel * 2].w > 0.f)
 			{
-				auto const density{glm::length(glm::cross(glm::vec3{axes[texel * 2]}, glm::vec3{axes[texel * 2 + 1]}))};
+				auto const normal{glm::cross(glm::vec3{axes[texel * 2]}, glm::vec3{axes[texel * 2 + 1]})};
+				glass.outward += normal * (axes[texel * 2 + 1].w < 0.f ? -1.f : 1.f);
+				auto const density{glm::length(normal)};
 				glass.densest = std::max(glass.densest, density);
 				glass.area += density / static_cast<float>(texels);
 			}
@@ -840,6 +851,24 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 	return glass;
 }
 
+void windscreen_water::log_facing(glm::vec3 const &Air, double const Speed)
+{
+	if (m_facinglogged || (std::abs(Speed) < 3.0) || (glm::length(Air) <= 0.f))
+	{
+		return;
+	}
+	m_facinglogged = true;
+	auto const air{glm::normalize(Air)};
+	for (std::size_t slot = 0; slot < m_glasscount; ++slot)
+	{
+		auto const &glass{m_glasses[slot]};
+		if (glm::length(glass.outward) <= 0.f)
+			continue;
+		auto const facing{-glm::dot(air, glm::normalize(glass.outward))};
+		WriteLog(std::format("windscreen water: glass {} at {:.1f} m/s faces the air coming at the cab by {:.2f} (1 head-on, -1 away)", slot + 1, Speed, facing));
+	}
+}
+
 bool windscreen_water::refound_for_weather()
 {
 	auto const snowing{Global.Weather == "snow:"};
@@ -975,9 +1004,17 @@ void windscreen_water::update(double const Seconds)
 	// the blades of the wipers of the vehicle, as the glasses read them (the channels of the mask follow the wipers of the cab
 	// the vehicle is driven from)
 	glm::vec4 blades{-1.f};
-	if (auto const cabactive{vehicle->ActiveCab()}; cabactive != 0)
+	auto const owncount{vehicle->dWiperPos.size()};
+	if ((owncount == 0) && m_virtualwipers)
 	{
-		auto const count{static_cast<int>(vehicle->dWiperPos.size())};
+		// the virtual wipers go with their switch whichever cab is active, or none (the cab not yet taken over)
+		auto const position{virtual_wipers(*vehicle->physics, Seconds)};
+		for (std::size_t i = 0; i < m_virtualblades; ++i)
+			blades[static_cast<glm::length_t>(i)] = position;
+	}
+	else if (auto const cabactive{vehicle->ActiveCab()}; cabactive != 0)
+	{
+		auto const count{static_cast<int>(owncount)};
 		for (int i = 0; i < 4; ++i)
 		{
 			if (i < count)
@@ -986,20 +1023,18 @@ void windscreen_water::update(double const Seconds)
 				blades[i] = static_cast<float>(std::clamp(vehicle->dWiperPos[index], 0.0, 1.0));
 			}
 		}
-		if ((count == 0) && m_virtualwipers)
-		{
-			auto const position{virtual_wipers(*vehicle->physics, Seconds)};
-			for (std::size_t i = 0; i < m_virtualblades; ++i)
-				blades[static_cast<glm::length_t>(i)] = position;
-		}
 	}
 	// the space of the model of the cab, drawn with the matrix of the vehicle
 	auto const toworld{glm::dmat3{vehicle->mMatrix}};
 	auto const tomodel{glm::inverse(toworld)};
 	auto const up{glm::normalize(glm::vec3{tomodel * glm::dvec3{0.0, 1.0, 0.0}})};
-	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * WIND_SHARE - vehicle->VectorFront() * vehicle->Speed())}};
-	auto const heavy{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
 	auto const snow{Global.Weather == "snow:"};
+	// the flakes drift with nearly all of the wind, as the falling snow drawn around the camera (gfx::gpu_particles), the drops
+	// lean with half of it
+	auto const windshare{snow ? SNOW_WIND_SHARE : WIND_SHARE};
+	auto const air{glm::vec3{tomodel * (glm::dvec3{simulation::Environment.wind()} * windshare - vehicle->VectorFront() * vehicle->Speed())}};
+	auto const heavy{std::clamp(Global.Overcast - 1.f, 0.f, 1.f)};
+	log_facing(air, vehicle->Speed());
 	auto const fall{snow ? SNOW_FALL : RAIN_FALL};
 
 	// the masks of the wipers baked into the maps once the textures are there
@@ -1085,7 +1120,8 @@ void windscreen_water::update(double const Seconds)
 	block.blades_before = glm::vec4{
 	    m_bladesbefore.x < 0.f ? blades.x : m_bladesbefore.x, m_bladesbefore.y < 0.f ? blades.y : m_bladesbefore.y, m_bladesbefore.z < 0.f ? blades.z : m_bladesbefore.z, m_bladesbefore.w < 0.f ? blades.w : m_bladesbefore.w};
 	// w: 1 when the glasses aren't heated, the flakes on them melting only in the air
-	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, vehicle->physics->windows_heated() ? 0.f : 1.f};
+	// w: 0 with the heating of the windscreens on: the snow of the glasses melts into drops (water_snow.comp)
+	block.rain = glm::vec4{LEAST_DROP, lambda, 1.f, heating_on(*vehicle->physics) ? 0.f : 1.f};
 	block.counts = glm::uvec4{m_step * 2654435761u, most, 0u, 0u};
 	block.snow = glm::vec4{snow ? perground : 0.f, GLASS_WARMTH, static_cast<float>(std::abs(vehicle->Speed())), static_cast<float>(m_snowmap)};
 	m_bladesbefore = blades;

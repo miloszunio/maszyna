@@ -33,8 +33,14 @@ const float SNOW_PACKED = 0.4;
 // the snow of a flake, mm3 of water (0.3 .. 2.5 as the flakes of the water passes, water_spawn.comp)
 const float SNOW_FLAKE_LEAST = 0.3;
 const float SNOW_FLAKE_MOST = 2.5;
-// the speed of the snow coming at the glass in the eddies of the air, m/s: a glass not facing the snow gets a little of it
-const float SNOW_EDDIES = 0.6;
+// the share of the snow coming at the cab a glass gets in the eddies of the air whichever way it faces: a glass facing away from
+// the snow (behind the cab, or the wind blowing from behind faster than the vehicle) gets only this
+const float SNOW_EDDIES = 0.05;
+// the heating of the windscreens (water_rain.w 0): how much above zero it keeps the glass, degrees, and how much faster the snow
+// melts at it than at a glass that warm from the cab alone (the wires are in the glass, under the snow): a flake landing on a
+// heated glass is a drop in a few seconds
+const float SNOW_HEATED = 30.0;
+const float SNOW_HEATED_MELT = 5.0;
 // the most snow a texel holds, mm
 const float SNOW_MOST = 40.0;
 // the share of the snow a blade leaves (at most SNOW_WIPE_LEFT mm: the snow it pushes along goes with it), of the water, and
@@ -279,6 +285,9 @@ void main()
 	// how warm the glass is: warmer than the air (the cab heats it), the less so the faster the vehicle goes
 	float speed = water_snow.z;
 	float glass = water_up.w + water_snow.y * SNOW_WARMTH / (1.0 + speed / 10.0);
+	bool heated = (water_rain.w < 0.5);
+	if (heated)
+		glass = max(glass, 0.0) + SNOW_HEATED;
 
 	// the blades: they take the snow where they went over; a wet trace only on a glass above zero (on a frozen one the blade
 	// leaves it dry, so the snow landing on the wiped glass is the same dry snow as around)
@@ -304,12 +313,11 @@ void main()
 	// the flakes landing
 	float area = length(cross(frame.tu, frame.tv)) / float(WATER_MAP * WATER_MAP); // m2
 	vec3 coming = water_air.xyz - water_up.xyz * water_air.w; // the snow against the cab, m/s
-	// the snow coming at the glass along its normal. the side of the glass the snow comes from isn't told: the outward side of
-	// the frames of the map (from the middle of the box around the cab model) and the air against the cab (from the matrix of
-	// the vehicle and its velocity) don't agree for every cab, and with them disagreeing a front glass at speed got the snow of
-	// the eddies only, plastered no faster than a standing one. the glass the driver looks through leads, so the snow comes at
-	// it from the outside
-	float facing = min(abs(dot(coming, frame.normal)), SNOW_FACING_MOST) + SNOW_EDDIES;
+	// the snow coming at the glass along its normal, from the outside (the frames of the map face outwards, from the middle of
+	// the box around the cab model): the glass facing the snow, driving into it or into the wind, gets it; one facing away from
+	// it only the little of the eddies. (the log tells for each glass once the vehicle moves whether it faces the air coming at
+	// the cab, windscreen_water::log_facing())
+	float facing = min(max(-dot(coming, frame.normal), 0.0), SNOW_FACING_MOST) + SNOW_EDDIES * length(coming);
 	float density = mix(SNOW_FRESH, SNOW_PACKED, state.z);
 	float wet = state.y / (state.y + state.x * density + 1e-4);
 	// the dry flakes bounce off a moving glass (powder is blown away), the wet ones (near zero) and those landing on wet snow or
@@ -343,7 +351,7 @@ void main()
 		state.x += ice;
 		state.y -= frozen;
 	}
-	float melted = min(SNOW_MELT * max(glass, 0.0) * seconds, state.x * density);
+	float melted = min(SNOW_MELT * max(glass, 0.0) * (heated ? SNOW_HEATED_MELT : 1.0) * seconds, state.x * density);
 	state.x -= melted / max(density, 1e-3);
 	float film = state.y * (1.0 - smoothstep(0.5, 3.0, state.x)); // the water not soaked into the snow
 	state.y = max(state.y + melted - (SNOW_DRY + SNOW_FILM_DRY * film) * seconds, 0.0);

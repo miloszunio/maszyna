@@ -117,6 +117,7 @@ class windscreen_water
 		bool baked{false};
 		bool snow{false}; // a glass of the snow (mat_snow_windscreen), else of the water
 		bool found{false}; // found by its shape (gfx.windscreen.auto): its mask of the wipers is worked out, not baked
+		glm::vec3 outward{0.f}; // the sum of the normals of its texels, outwards as the simulation takes them (water_frame())
 	};
 	// what a glass found by its shape keeps until its wipers are worked out: the place in the model of the cab of each texel of
 	// its map, and whether the texel is on the glass
@@ -201,6 +202,9 @@ class windscreen_water
 	bool m_foundsnow{false}; // the weather the glasses found by their shape were made for
 	// the glasses found by their shape made for the weather of now when it changed: true when they were
 	bool refound_for_weather();
+	// once the vehicle moves: whether each glass faces the air coming at the cab, in the log (the side of the glass the snow lands on)
+	void log_facing(glm::vec3 const &Air, double Speed);
+	bool m_facinglogged{false};
 	double m_wiperphase{0.0}; // of their sweep there and back, 0..1
 	std::uint32_t m_step{0};
 	std::uint32_t m_tries{0}; // landings tried in the last step, all glasses
