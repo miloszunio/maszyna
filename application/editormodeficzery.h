@@ -336,8 +336,6 @@
 	wand_settings m_wand;
 	std::string m_wand_status;
 	bool wand_select(glm::dvec3 const &World);
-	// Ctrl+Tab: the tiles of the orthophoto the camera sees asked for before any other
-	void orthophoto_hurry();
 	// around the camera or the whole scenery, beside every button which works over an area
 	void render_scope(char const *Id);
 	// the paint of the whole terrain taken away, pack by pack over the frames (each chunk covered with the first material of the

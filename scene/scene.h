@@ -107,6 +107,10 @@ public:
     // legacy method, finds and assigns traction piece to specified pantograph of provided vehicle
     void
         update_traction( TDynamicObject *Vehicle, int const Pantographindex );
+    // checks whether a wire, not broken, is within reach of a pantograph at specified point: the plane of the pantograph's
+    // movement, normal to Front, crosses it over the slide of half width Halfwidth, between Minheight and Maxheight along Up
+    bool
+        wire_over( glm::dvec3 const &Point, glm::dvec3 const &Front, glm::dvec3 const &Up, glm::dvec3 const &Left, double const Halfwidth, double const Minheight, double const Maxheight ) const;
     // legacy method, polls event launchers within radius around specified point
     void
         update_events();
@@ -132,6 +136,9 @@ public:
     // restores content of the class from provided stream
     void
         deserialize( std::istream &Input );
+    // takes over the content restored from a file into another cell, as deserialize() would have added it to this one
+    void
+        merge( basic_cell &&Other );
     // sends content of the class in legacy (text) format to provided stream
     void
         export_as_text( std::ostream &Output ) const;
@@ -265,6 +272,7 @@ public:
     enum instance_record_flags : std::uint32_t {
         instance_visible = 1 << 0,
         instance_instanceable = 1 << 1, // false once an event gave the instance animations or a skin of its own
+        instance_lightpoints = 1 << 2, // the model has light points seen from afar (TModel3d::HasLightPoints())
     };
     struct instance_bucket {
         std::vector<TAnimModel *> instances;
@@ -280,6 +288,7 @@ public:
         mutable float recordlocationradius { 0.f };
         mutable float recordradius { -1.f };
         mutable float recordradiusmax { 0.f };
+        mutable bool recordlightpoints { false }; // the model of the bucket has light points seen from afar
         mutable unsigned int recordsversion { 0 };
         // place of the records in the record buffer of the gpu culling: first record, room, and the generation of
         // the buffer it is good for. gpustale: the records changed since they were sent
@@ -347,6 +356,10 @@ public:
     // legacy method, finds and assigns traction piece to specified pantograph of provided vehicle
     void
         update_traction( TDynamicObject *Vehicle, int const Pantographindex );
+    // checks whether a wire, not broken, is within reach of a pantograph at specified point: the plane of the pantograph's
+    // movement, normal to Front, crosses it over the slide of half width Halfwidth, between Minheight and Maxheight along Up
+    bool
+        wire_over( glm::dvec3 const &Point, glm::dvec3 const &Front, glm::dvec3 const &Up, glm::dvec3 const &Left, double const Halfwidth, double const Minheight, double const Maxheight ) const;
     // legacy method, updates sounds and polls event launchers within radius around specified point
     void
         update_events( glm::dvec3 const &Location, float const Radius );
@@ -362,6 +375,9 @@ public:
     // restores content of the class from provided stream
     void
         deserialize( std::istream &Input );
+    // takes over the content restored from a file into another section, as deserialize() would have added it to this one
+    void
+        merge( basic_section &&Other );
     // sends content of the class in legacy (text) format to provided stream
     void
         export_as_text( std::ostream &Output ) const;
@@ -476,6 +492,11 @@ public:
     // legacy method, finds and assigns traction piece to specified pantograph of provided vehicle
     void
         update_traction( TDynamicObject *Vehicle, int const Pantographindex );
+    // checks whether there's a contact wire, not broken, over specified point of a track with heading Front, within reach of
+    // a pantograph there: over its slide of half width Halfwidth, between Minheight and Maxheight above the point. the
+    // geometry is the one the pantographs find their wire with (ai_wire::span_contact), with the vertical up
+    bool
+        wire_over( glm::dvec3 const &Point, glm::dvec3 const &Front, double const Halfwidth, double const Minheight, double const Maxheight ) const;
     // legacy method, polls event launchers around camera
     void
         update_events();
@@ -491,6 +512,9 @@ public:
     // restores content of the class from file with specified name. returns: true on success, false otherwise
     bool
         deserialize( std::string const &Scenariofile );
+    // removes the region file of specified scenario file, which turned out to be damaged, so the next start writes it anew
+    void
+        discard_scene( std::string const &Scenariofile ) const;
     // sends content of the class in legacy (text) format to provided stream
     void
         export_as_text( std::ostream &Output ) const;

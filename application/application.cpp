@@ -25,6 +25,7 @@ http://mozilla.org/MPL/2.0/.
 #include "rendering/renderer.h"
 #include "application/uilayer.h"
 #include "utilities/Logs.h"
+#include "utilities/logfiles.h"
 #include "world/SleeperWorker.h"
 #include "rendering/screenshot.h"
 #include "utilities/translation.h"
@@ -32,18 +33,26 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Timer.h"
 #include "utilities/memorystats.h"
 #include "utilities/framepacer.h"
+#include "utilities/hardwareprobe.h"
 #include "utilities/dictionary.h"
 #include "version_info.h"
 #include "simulation/simulationtest.h"
+#include "simulation/simulationsnapshotworld.h"
 #include "utilities/physicslog.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
 #include <chrono>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <mutex>
+#include <set>
+#include <string>
 #include <vector>
 #include "utilities/translation.h"
+#include "physics/vehicle.h"
 
 #if WITH_DISCORD_RPC
 #include "ref/discord-rpc/include/discord_rpc.h"
@@ -59,6 +68,7 @@ http://mozilla.org/MPL/2.0/.
 #pragma comment(lib, "setupapi.lib")
 #pragma comment(lib, "dbghelp.lib")
 #pragma comment(lib, "version.lib")
+#include <timeapi.h>
 #endif
 
 #ifdef __unix__
@@ -69,6 +79,71 @@ http://mozilla.org/MPL/2.0/.
 eu07_application Application;
 screenshot_manager screenshot_man;
 ui_layer uilayerstaticinitializer;
+
+namespace
+{
+#ifdef _WIN32
+// windows wakes a sleeping thread of a process which didn't ask for a finer timer in steps of up to ~15.6 ms.
+// the wait of fpslimit sleeps, so a 10 ms frame slot of fpslimit 100 ended ~15.6 ms later, the pacer made it up
+// with no wait in the next frame, and the frames came in turns long and short: with vsync on, shown for one or
+// two refreshes of the screen. the finer timer is asked for only with fpslimit, the only steady sleeper of the
+// main loop, as it costs some power for as long as it's held
+bool timer_period_set{false};
+#endif
+
+// asks for the finer timer once, when fpslimit is set
+void begin_timer_period()
+{
+#ifdef _WIN32
+	if (!timer_period_set && Global.minframetime.count() > 0.f)
+		timer_period_set = (timeBeginPeriod(1) == TIMERR_NOERROR);
+#endif
+}
+
+void end_timer_period()
+{
+#ifdef _WIN32
+	if (timer_period_set)
+		timeEndPeriod(1);
+	timer_period_set = false;
+#endif
+}
+
+// debug.perflog: every so many seconds the tables of the debug panel of the renderer, its times on the cpu and the gpu by the pass
+// and its counts of the draws, appended to perf.txt beside the log (emptied at the first write of the run), to tell what slows the
+// frame down while the game runs
+void write_performance_log()
+{
+	if ((Global.debug_perflog <= 0.f) || (GfxRenderer == nullptr) || (false == simulation::is_ready))
+		return;
+	// the frames between two writes: the longest and how many took long, which the averages of the tables don't show
+	static auto last{std::chrono::steady_clock::now()};
+	static auto next{last + std::chrono::seconds(5)};
+	static bool started{false};
+	static double longest{0.0};
+	static int slow{0};
+	static int stalled{0};
+	static int frames{0};
+	auto const now{std::chrono::steady_clock::now()};
+	auto const frame{std::chrono::duration<double, std::milli>(now - last).count()};
+	last = now;
+	longest = std::max(longest, frame);
+	slow += (frame > 25.0 ? 1 : 0);
+	stalled += (frame > 50.0 ? 1 : 0);
+	++frames;
+	if (now < next)
+		return;
+	next = now + std::chrono::milliseconds(static_cast<long long>(Global.debug_perflog * 1000.f));
+	std::ofstream out{"perf.txt", started ? std::ios::app : std::ios::trunc};
+	started = true;
+	out << std::format("==== {:.1f} s, {} frames, the longest {:.1f} ms, {} over 25 ms, {} over 50 ms\n", Timer::GetTime(), frames, longest, slow, stalled);
+	longest = 0.0;
+	slow = 0;
+	stalled = 0;
+	frames = 0;
+	out << GfxRenderer->info_times() << "\n" << GfxRenderer->info_stats() << "\n";
+}
+} // namespace
 
 #ifdef _WIN32
 extern "C"
@@ -144,6 +219,78 @@ void char_callback(GLFWwindow *window, unsigned int c)
 		return;
 	Application.on_char(c);
 }
+
+namespace
+{
+
+// what glfw says went wrong during the start (init()), such as why the window or its context couldn't be made (no
+// OpenGL driver, no pixel format that fits). each message once, so one repeated, for each window or worker's context,
+// is told once. glfw may call this from any thread that uses it
+void glfw_error_callback(int const Code, char const *Description)
+{
+	auto message{std::format("GLFW error 0x{:08X}: {}", static_cast<unsigned int>(Code), Description != nullptr ? Description : "(no description)")};
+
+	static std::mutex reportedmutex;
+	static std::set<std::string> reported;
+	{
+		std::scoped_lock lock(reportedmutex);
+		if (false == reported.insert(message).second)
+			return;
+	}
+	ErrorLog(message);
+}
+
+#ifdef WITH_CRASHPAD
+// there while the renderer starts (init_gfx()): left behind by a start which crashed in it
+constexpr char const *GFX_START_MARK{"crashdumps/gfx_start.pending"};
+#endif
+
+// the mark of the start of the renderer put down (Starting) or taken away
+void mark_gfx_start(bool const Starting)
+{
+#ifdef WITH_CRASHPAD
+	std::error_code error;
+	if (Starting)
+	{
+		std::ofstream mark(GFX_START_MARK, std::ios::trunc);
+	}
+	else
+	{
+		std::filesystem::remove(GFX_START_MARK, error);
+	}
+#else
+	(void)Starting;
+#endif
+}
+
+// the question about the report of the last crash, asked before the renderer starts when that crash came while it started: the window
+// of the question is drawn by the renderer (run_crashgui()), so a crash in its start, which repeats at every start, would never let it
+// show. a box of the system asks instead, on Windows, where the reports are made
+void ask_crash_report_before_gfx()
+{
+#if defined(WITH_CRASHPAD) && defined(_WIN32)
+	std::error_code error;
+	if ((false == crashreport_is_pending()) || Global.test.enabled || (false == std::filesystem::exists(GFX_START_MARK, error)))
+	{
+		return;
+	}
+	auto const polish{Global.asLang == "pl"};
+	auto const *text{
+		polish ? L"Podczas ostatniego uruchomienia symulator uległ awarii przy uruchamianiu grafiki.\nWysłać raport o błędzie do deweloperów?" :
+		         L"The simulator crashed while starting the graphics during the last launch.\nSend the crash report to the developers?"};
+	auto const *caption{polish ? L"Raportowanie błędów" : L"Crash reporting"};
+	if (::MessageBoxW(nullptr, text, caption, MB_YESNO | MB_ICONERROR) == IDYES)
+	{
+		crashreport_upload_accept();
+	}
+	else
+	{
+		crashreport_upload_reject();
+	}
+#endif
+}
+
+} // namespace
 
 // public:
 
@@ -237,7 +384,8 @@ int eu07_application::run_crashgui()
 		}
 	}
 	m_crashui = nullptr;
-	return -1;
+	// the player closed the window: the simulator closes with it, as it always has, but that is no failed start
+	return 1;
 }
 #if WITH_DISCORD_RPC
 void eu07_application::DiscordRPCService()
@@ -361,17 +509,21 @@ int eu07_application::init(int Argc, char *Argv[])
 	Global.threads.emplace("LogService", std::move(sLoggingService));
 
 	init_debug();
+	result = init_settings(Argc, Argv);
+	// the log files are named by the settings (multiplelogs), so they are cleared and opened once those are read
 	init_files();
-	if ((result = init_settings(Argc, Argv)) != 0)
+	if (result != 0)
 	{
 		ErrorLog("Failed to initialize settings! Maybe you're missing eu07.ini file?");
 		return result;
 	}
+	// fpslimit is known now
+	begin_timer_period();
 
 	// the run's seed, settled once and kept in Globals: the engines come out of it.
 	// narrowed on purpose - mt19937 and seed_of() both work on 32 bits, and that is
 	// the seed somebody can write down and pass on
-	if (!Global.random_seed)
+	if (false == Global.random_seed_given)
 		Global.random_seed = static_cast<std::uint32_t>(true_random_seed());
 	Global.random_engine.seed(Global.random_seed);
 	Global.local_random_engine.seed(Global.random_seed);
@@ -397,6 +549,9 @@ int eu07_application::init(int Argc, char *Argv[])
 		WriteLog(settingspipe.str());
 	}
 
+	// the cpu, the memory and the graphics adapters, for the bug reports
+	hardware::log_system();
+
 	WriteLog("// startup");
 
 	if ((result = init_glfw()) != 0)
@@ -411,22 +566,32 @@ int eu07_application::init(int Argc, char *Argv[])
 		return result;
 	}
 
+	ask_crash_report_before_gfx();
+	mark_gfx_start(true);
 	if ((result = init_gfx()) != 0)
 	{
+		// a start which failed, not one which crashed
+		mark_gfx_start(false);
 		ErrorLog("Failed to initialize GFX!");
 		return result;
 	}
 
 	if ((result = init_ui()) != 0)
 	{ // ui now depends on activated renderer
+		mark_gfx_start(false);
 		ErrorLog("Failed to init UI!");
 		return result;
 	}
+	mark_gfx_start(false);
 	if (crashreport_is_pending() && false == Global.test.enabled)
 	{ // run crashgui as early as possible: it's drawn by the renderer
 		if ((result = run_crashgui()) != 0)
 		{
-			ErrorLog("Failed to run crash gui!");
+			// above 0 the player closed the window, which is no error
+			if (result < 0)
+				ErrorLog("Failed to run crash gui!");
+			else
+				WriteLog("Crash report window closed, closing");
 			return result;
 		}
 	}
@@ -474,6 +639,11 @@ int eu07_application::init(int Argc, char *Argv[])
 
 	if (!init_network())
 		return -1;
+
+	// glfw's errors are told to explain a failed start. once the simulator runs they would only repeat what the
+	// platform can't do (no setting of the cursor position on Wayland) or what a scenery asks for in vain (old key
+	// codes of its launchers), every frame
+	glfwSetErrorCallback(nullptr);
 
 	return result;
 }
@@ -696,9 +866,12 @@ int eu07_application::run()
 			m_network->update();
 
 		Timer::subsystem.mainloop_total.stop();
+		write_performance_log();
 		// fpslimit: wait for the next frame's slot (eu07/maszyna#416)
 		if (auto const nextframe{framepacer.next_frame(frame_pacer::clock::now(), Global.minframetime)})
 		{
+			// fpslimit may come from the config block of the scenery, read after the settings
+			begin_timer_period();
 			std::this_thread::sleep_until(*nextframe);
 		}
 	}
@@ -766,6 +939,9 @@ void eu07_application::exit()
 	auto const step = [&](char const *What) {
 		WriteLog(std::string{"Closing: "} + What + " at " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - closing).count()) + " ms");
 	};
+	// the files found in another case, counted over the whole run: the vehicles, sounds and textures loaded after the scenery
+	// count as well as those loaded with it
+	LogFilesInAnotherCase();
 	step("the sleepers laid in the background");
 	// the sleepers laid in the background read the scenery, which goes below
 	track_sleepers::stop_background();
@@ -807,6 +983,7 @@ void eu07_application::exit()
 	if (!Global.exec_on_exit.empty())
 		system(Global.exec_on_exit.c_str());
 
+	end_timer_period();
 	step("done");
 	StopLogService();
 	auto it = Global.threads.find("LogService");
@@ -834,7 +1011,7 @@ void eu07_application::render_ui()
 		return;
 	}
 
-	if (m_modestack.empty())
+	if (m_modestack.empty() || Global.test.enabled)
 	{
 		return;
 	}
@@ -845,7 +1022,9 @@ void eu07_application::render_ui()
 void eu07_application::begin_ui_frame()
 {
 
-	if (m_modestack.empty())
+	// in the test mode nobody sees the window (hidden, the null renderer): no ui frames, whose start polled the window,
+	// the mouse and the gamepads every frame through imgui's glfw backend
+	if (m_modestack.empty() || Global.test.enabled)
 	{
 		return;
 	}
@@ -1220,16 +1399,19 @@ void eu07_application::init_console()
 
 void eu07_application::init_files()
 {
-
+	// without multiplelogs the run writes the shared log.txt / errors.txt, and those of the run before go. with it the
+	// run writes files of its own in logs/, and the shared ones are left to whoever ran the game last without it
+	for (auto const &file : stale_log_files(Global.MultipleLogs))
+	{
+		std::error_code error; // not there is fine
+		std::filesystem::remove(file, error);
+	}
 #ifdef _WIN32
-	DeleteFile("log.txt");
-	DeleteFile("errors.txt");
 	CreateDirectory("logs", nullptr);
 #elif __unix__
-	unlink("log.txt");
-	unlink("errors.txt");
 	mkdir("logs", 0750);
 #endif
+	OpenLogFiles();
 }
 namespace fs = std::filesystem;
 
@@ -1239,7 +1421,8 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 
 	// a test run is known before the rest of the command line is read (Global.test.enabled, see init()), so a
 	// command line it can't take ends with the error code of the test, not with 0, which would pass it
-	auto const testcommandline{simulation::parse_test_command_line(std::vector<char const *>(Argv, Argv + Argc))};
+	std::vector<char const *> const arguments(Argv, Argv + Argc);
+	auto const testcommandline{simulation::parse_test_command_line(arguments)};
 	if (false == testcommandline.error.empty())
 	{
 		simulation::test().conclude(simulation::test_result::error, testcommandline.error);
@@ -1254,6 +1437,15 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 	{
 		Global.test.wall_timeout = testcommandline.wall_timeout;
 		Global.test.wall_timeout_from_command_line = true;
+	}
+
+	// the simulation snapshots to load and to take (--load-snapshot, --snapshot-at)
+	auto const snapshotcommandline{simulation::snapshot::parse_command_line(arguments)};
+	if (false == snapshotcommandline.error.empty())
+	{
+		std::cerr << snapshotcommandline.error << std::endl;
+		simulation::test().conclude(simulation::test_result::error, snapshotcommandline.error);
+		return -1;
 	}
 
 	fs::path iniPath = user_config_path("eu07.ini");
@@ -1286,6 +1478,8 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 	// process command line arguments
 	bool sceneryfromcommandline{false};
 	bool editwithoutscenery{false};
+	bool seedfromcommandline{false};
+	bool vehiclefromcommandline{false};
 	for (int i = 1; i < Argc; ++i)
 	{
 
@@ -1304,6 +1498,7 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 			if (i + 1 < Argc)
 			{
 				Global.local_start_vehicle = ToLower(Argv[++i]);
+				vehiclefromcommandline = true;
 			}
 		}
 		else if (token == "-edit")
@@ -1322,11 +1517,17 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 		else if (token == "-seed")
 		{
 			// a number is the seed; anything else is a word that stands for one. said in the
-			// log as it was given, because that is what gets passed on to somebody else
+			// log as it was given, because that is what gets passed on to somebody else. 0 is a seed
+			// too; an empty word gives none, as randomseed with nothing after it
 			if (i + 1 < Argc)
 			{
-				Global.random_seed = seed_of(Argv[++i]);
-				WriteLog(std::format("seed given on the command line: {} -> {}", Argv[i], Global.random_seed));
+				if (auto const seed{seed_given(Argv[++i])})
+				{
+					Global.random_seed = *seed;
+					Global.random_seed_given = true;
+					seedfromcommandline = true;
+					WriteLog(std::format("seed given on the command line: {} -> {}", Argv[i], Global.random_seed));
+				}
 			}
 		}
 		else if (token == "--test")
@@ -1338,6 +1539,11 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 		{
 			// taken from the command line above, with its value
 			++i;
+		}
+		else if (token == "--load-snapshot" || token == "--snapshot-at" || token == "--load-snapshot-force")
+		{
+			// taken from the command line above, with their values
+			i += simulation::snapshot::option_value_count(token);
 		}
 		else if (token == "-ini")
 		{
@@ -1356,13 +1562,26 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 			          << " [-edit [sceneryfilepath]]"
 			          << " [-seed number|word]"
 			          << " [-ini settingsfile]"
-			          << " [--test [--test-timeout seconds] [--test-wall-timeout seconds]]" << std::endl;
+			          << " [--test [--test-timeout seconds] [--test-wall-timeout seconds]]"
+			          << " [--load-snapshot file [--load-snapshot-force]] [--snapshot-at seconds file]" << std::endl;
 			simulation::test().conclude(simulation::test_result::error, std::format("unknown command line argument {}", token));
 			return -1;
 		}
 	}
 	if (editwithoutscenery && false == sceneryfromcommandline)
 		Global.SceneryFile.clear();
+
+	simulation::snapshot::request(snapshotcommandline);
+	// the scenery of a snapshot loads the way it did when the snapshot was taken only with the seed it had then
+	if (auto const seed{simulation::snapshot::requested_seed()}; seed.has_value() && false == seedfromcommandline)
+	{
+		Global.random_seed = *seed;
+		Global.random_seed_given = true;
+		WriteLog(std::format("seed taken from the snapshot to load: {}", Global.random_seed));
+	}
+	// and the player goes on in the vehicle they were in
+	if (auto const vehicle{simulation::snapshot::requested_player_vehicle()}; false == vehicle.empty() && false == vehiclefromcommandline)
+		Global.local_start_vehicle = vehicle;
 
 	if (Global.test.enabled)
 	{
@@ -1373,6 +1592,9 @@ int eu07_application::init_settings(int Argc, char *Argv[])
 		}
 		simulation::apply_test_mode_settings();
 	}
+
+	// a renderer this build doesn't have: the values of the removed renderers are taken for "default" as eu07.ini is read
+	// (global_settings::ConfigParse), and a vulkan renderer which can't run here falls back to opengl (select_gfx_backend())
 
 	return 0;
 }
@@ -1387,6 +1609,9 @@ int eu07_application::init_locale()
 
 int eu07_application::init_glfw()
 {
+	// set before glfwInit(), so a failure of the start itself is told too
+	glfwSetErrorCallback(glfw_error_callback);
+
 	if (glfwInit() == GLFW_FALSE)
 	{
 		ErrorLog("Bad init: failed to initialize glfw");

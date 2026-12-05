@@ -282,7 +282,7 @@ void instance_cull::dispatch(command_stream *Commands, glm::mat4 const &View, cu
 	block.view = View;
 	frustum_planes(block.planes);
 	block.distance_params = glm::vec4{m_setup.distancescale, m_setup.distanceoffset, m_setup.distancerange, m_setup.drawrange};
-	block.size_params = glm::vec4{m_setup.zoom, 0.f, 0.f, 0.f};
+	block.size_params = glm::vec4{m_setup.zoom, (m_setup.lightpoints ? 1.f : 0.f), 0.f, 0.f};
 	// the occlusion test only when the instances are drawn from the result, the cpu doesn't make it
 	m_occlusion = (m_setup.drawing && (Occlusion != nullptr) && (Occlusion->pyramid != VK_NULL_HANDLE));
 	if (m_occlusion)
@@ -488,7 +488,12 @@ bool hiz_pyramid::build(command_stream *Commands, VkDevice Device, allocator &Me
 			info.format = desc.format;
 			info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1};
 			VkImageView view{VK_NULL_HANDLE};
-			VK14_VERIFY(vkCreateImageView(Device, &info, nullptr, &view));
+			if (!VK14_VERIFY(vkCreateImageView(Device, &info, nullptr, &view)))
+			{
+				// no pyramid without a view of each of its levels: what was made of it goes, the culling goes without the occlusion test
+				destroy(Device, &Deletions, Value);
+				return false;
+			}
 			m_levels.push_back(view);
 		}
 		// the pyramid stays in the general layout: the kernel reads the levels it wrote, the culling all of them

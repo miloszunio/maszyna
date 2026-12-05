@@ -27,6 +27,8 @@ add_executable(${UNIT_TESTS_NAME}
 	# and the heights of the tracks laid
 	"${CMAKE_SOURCE_DIR}/editor/editorGroundFollow.cpp"
 	"${CMAKE_SOURCE_DIR}/editor/editorProfile.cpp"
+	# and the places the brush of the editor puts its models at
+	"${CMAKE_SOURCE_DIR}/editor/editorScatter.cpp"
 	# and the switches laid into the curves
 	"${CMAKE_SOURCE_DIR}/editor/editorSwitchCurve.cpp"
 	# and the tracks designed from the lines of a railway map
@@ -34,7 +36,6 @@ add_executable(${UNIT_TESTS_NAME}
 	"${CMAKE_SOURCE_DIR}/editor/editorRailDesign.cpp"
 	"${CMAKE_SOURCE_DIR}/editor/editorStructure.cpp"
 	"${CMAKE_SOURCE_DIR}/editor/editorCrossing.cpp"
-	"${CMAKE_SOURCE_DIR}/editor/editorScatter.cpp"
 	"${CMAKE_SOURCE_DIR}/utilities/asciiname.cpp"
 	# and what a change of the layout of a piece of a road means for the rest of the road
 	"${CMAKE_SOURCE_DIR}/editor/editorRoadLayout.cpp"
@@ -50,10 +51,39 @@ add_executable(${UNIT_TESTS_NAME}
 	"${CMAKE_SOURCE_DIR}/editor/editorFouling.cpp"
 	# which textures the shadow maps draw without the alpha test
 	"${CMAKE_SOURCE_DIR}/rendering/common/texturealpha.cpp"
+	# and the ktx2 texture files, with the zstd their levels are packed with
+	"${CMAKE_SOURCE_DIR}/model/ktx2.cpp"
+	"${DEPS_DIR}/zstd/zstd.c"
+	# and the movement of the free camera the motion blur takes
+	"${CMAKE_SOURCE_DIR}/rendering/common/freecameramotion.cpp"
+	# and the guard against the graphics driver crashing on a program
+	"${CMAKE_SOURCE_DIR}/rendering/common/drivercrashguard.cpp"
+	# and the http client the editor fetches its aids with
+	"${CMAKE_SOURCE_DIR}/editor/editorHttp.cpp"
+	# and what the switch tool tells of the drives of the switches
+	"${CMAKE_SOURCE_DIR}/editor/editorSwitchDrives.cpp"
+	# the camera, for the order of its rotations (test_camera.cpp)
+	"${CMAKE_SOURCE_DIR}/vehicle/Camera.cpp"
 	${UNIT_TEST_CASES})
 
 # the core library brings the game's build settings along
 target_link_libraries(${UNIT_TESTS_NAME} PRIVATE eu07_core)
+# eu07_core is compiled for link-time optimization with USE_LTO (CMakeLists.txt): without it here MSVC meets those objects in
+# a link without /LTCG and restarts the link with it, after a warning
+if(USE_LTO)
+	set_property(TARGET ${UNIT_TESTS_NAME} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+endif()
+
+# a precompiled header, as the game has: the system and library headers of stdafx.h and doctest are parsed once, not
+# again in each of the files. the vehicle physics stays out of it, its unscoped enums (end::front...) would clash with
+# the names of the tests. main.cpp defines the implementation of doctest before it includes doctest.h, so it goes without
+if(USE_PCH)
+	target_precompile_headers(${UNIT_TESTS_NAME} PRIVATE
+		"$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_SOURCE_DIR}/stdafx.h>"
+		"$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_SOURCE_DIR}/ref/doctest/doctest.h>")
+	set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS TRUE)
+endif()
+
 # the script screen host, tested with the real runtimes (test_script_screen_host.cpp)
 target_sources(${UNIT_TESTS_NAME} PRIVATE "${CMAKE_SOURCE_DIR}/scripting/scriptscreens.cpp")
 if (WITH_LUA)

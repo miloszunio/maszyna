@@ -17,7 +17,8 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/Classes.h"
 #include "utilities/Float3d.h"
 #include "model/Model3d.h"
-#include "vehicle/DynObj.h"
+#include "model/materialdata.h"
+#include "utilities/Names.h"
 #include "scene/scenenode.h"
 
 const int iMaxNumLights = 8;
@@ -125,6 +126,9 @@ public:
     // Angles, Scale: content of the optional blocks of the definition, nullptr for a block which isn't there
     void Load( std::string const &Name, std::string const &Texture, TAnimModel const *Twin, glm::vec3 const *Angles, glm::vec3 const *Scale, bool const Transition );
 	std::shared_ptr<TAnimContainer> AddContainer(std::string const &Name);
+    // the instance drawn on its own from now on, not with the others of its model: one the game moves (the deer at the tracks),
+    // whose place the renderer takes anew in every frame
+    void draw_alone();
 	std::shared_ptr<TAnimContainer> GetContainer(std::string const &Name = "");
 	void LightSet( int const n, float const v );
     void SkinSet( int const Index, material_handle const Material );
@@ -225,6 +229,7 @@ public:
     float fOffTime { 1.f / 2 };// { 60.f / 45.f / 2 }; // były stałymi, teraz mogą być zmienne dla każdego egzemplarza
 //    float fTransitionTime { fOnTime * 0.9f }; // time
     bool m_transition { true }; // smooth transition between light states
+    bool m_lightsanimated { false }; // the lights were brought to their state at least once
     unsigned int m_framestamp { 0 }; // id of last rendered gfx frame
 
     // true if this instance is eligible for the batched/instanced render path:

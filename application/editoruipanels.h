@@ -128,7 +128,7 @@ class brush_object_list
 	enum class shape
 	{
 		circle,
-		line,
+		along_line,
 	};
 
 	// what the brush puts on the ground: models of the node bank, the 3D grass of the terrain (the blades the shader draws), or

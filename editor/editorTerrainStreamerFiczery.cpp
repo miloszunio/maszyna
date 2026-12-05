@@ -295,14 +295,6 @@ void terrain_streamer::move_layer(std::uint16_t const Layer, int const Step)
 	m_manifestchanged = true;
 }
 
-void terrain_streamer::patches(std::vector<heightmap::surface_patch> Patches)
-{
-	remember_manifest();
-	m_manifest.patches = std::move(Patches);
-	m_manifestchanged = true;
-	m_waterchanged = true;
-}
-
 std::vector<heightmap::pack_key> terrain_streamer::pack_keys() const
 {
 	std::vector<heightmap::pack_key> result;

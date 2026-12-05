@@ -24,6 +24,7 @@ Copyright (C) 2001-2004  Marcin Wozniak, Maciej Czapkiewicz and others
 #include "simulation/simulationtime.h"
 #include "world/mtable.h"
 #include "scene/sn_utils.h"
+#include "utilities/wholefile.h"
 
 #include <bit>
 
@@ -1835,11 +1836,23 @@ void assign_lod_ranges(TSubModel *Root, std::string const &Filename)
 		}
 		auto const nearlimit{limits[std::min(phase.index, limitcount - 1)]};
 		auto farlimit{phase.index + 1 < limitcount ? limits[phase.index + 1] : farthest};
+		// the last phase starting at 400 m or farther (_LOD5 and on) of a small part would have an empty range: it's seen 100 m on
 		if (last)
-			farlimit = vanish;
+			farlimit = std::max(vanish, nearlimit + 100.f);
 		phase.submodel->fSquareMinDist = nearlimit * nearlimit;
 		phase.submodel->fSquareMaxDist = farlimit * farlimit;
 	}
+}
+
+// whether the submodel, the submodels under it or the ones after it hold a light point seen from afar
+bool has_light_points(TSubModel const *Submodel)
+{
+	for (auto const *submodel = Submodel; submodel != nullptr; submodel = submodel->Next)
+	{
+		if (((submodel->eType == TP_FREESPOTLIGHT) && (false == submodel->bLightOnly)) || has_light_points(submodel->Child))
+			return true;
+	}
+	return false;
 }
 } // namespace
 
@@ -1863,6 +1876,11 @@ bool TModel3d::LoadFromFile(std::string const &FileName, bool dynamic)
 	// the files as they're named on the disk, the name given is in lowercase
 	auto const textfile{FileCased(name + ".t3d")};
 	auto const binaryfile{FileCased(asBinary)};
+	// the binary file made of the text one: written over where it's there in another case, made next to the text otherwise
+	if (false == binaryfile.empty())
+		asBinary = binaryfile;
+	else if (false == textfile.empty())
+		asBinary = textfile.substr(0, textfile.size() - 4) + ".e3d";
 
 	// Hirek: Jesli mamy ustawione priorityLoadText3D na yes to wpierw ladujemy t3d
 	if (Global.priorityLoadText3D && (false == textfile.empty()))
@@ -1887,6 +1905,8 @@ bool TModel3d::LoadFromFile(std::string const &FileName, bool dynamic)
 			Init();
 		assign_lod_ranges(Root, name);
 	}
+
+	m_lightpoints = has_light_points(Root);
 
 	bool const result = Root ? iSubModelsCount > 0 : false; // brak pliku albo problem z wczytaniem
 	if (false == result)
@@ -1941,7 +1961,12 @@ void TSubModel::serialize(std::ostream &s, std::vector<TSubModel *> &models, std
 	if (m_material > 0 && Global.iConvertModels & 16)
 		flags &= ~0x30; // don't save phase information, will be guessed on binary load from material
 	sn_utils::ls_uint32(s, flags);
-	sn_utils::ls_int32(s, (int32_t)get_container_pos(transforms, *fMatrix));
+	// a submodel whose definition broke off before its transform (see Load()) has no matrix. -1 is what the binary
+	// loader reads back as no matrix
+	if (fMatrix != nullptr)
+		sn_utils::ls_int32(s, (int32_t)get_container_pos(transforms, *fMatrix));
+	else
+		sn_utils::ls_int32(s, -1);
 
 	sn_utils::ls_int32(s, m_geometry.vertex_count);
 	sn_utils::ls_int32(s, m_geometry.vertex_offset);
@@ -2727,6 +2752,7 @@ void TSubModel::BinInit(TSubModel *s, float4x4 *m, std::vector<std::string> *t, 
 				float opacity = mat->get_or_guess_opacity();
 
 				// set phase flag based on material opacity
+				m_passguessed = true;
 				if (opacity == 0.0f)
 					iFlags |= 0x20; // translucent
 				else
@@ -2837,20 +2863,8 @@ void TModel3d::LoadFromBinFile(std::string const &FileName, bool dynamic)
 	WriteLog("Loading binary format 3d model data from \"" + FileName + "\"...", logtype::model);
 
 	// the file is read whole in one go and parsed from memory
-	std::unique_ptr<char[]> filedata;
-	std::size_t filesize{0};
-	{
-		std::ifstream input(FileName, std::ios::binary | std::ios::ate);
-		auto const length{input.tellg()};
-		if (length > 0)
-		{
-			filedata.reset(new char[static_cast<std::size_t>(length)]);
-			input.seekg(0);
-			input.read(filedata.get(), length);
-			filesize = static_cast<std::size_t>(input.gcount());
-		}
-	}
-	e3d_memorybuffer buffer(filedata.get(), filedata.get() + filesize);
+	auto const filedata{read_whole_file(FileName)};
+	e3d_memorybuffer buffer(filedata.data.get(), filedata.data.get() + filedata.size);
 	std::istream file(&buffer);
 
 	uint32_t type = sn_utils::ld_uint32(file);

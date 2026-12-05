@@ -226,10 +226,13 @@ bool editor_mode::brush_escape()
 		return false;
 	if (m_brush_stroke)
 	{
-		// the models of the stroke so far taken back, and no more put until the button is let go
+		// the models of the stroke so far taken back, and no more put until the button is let go. the step of the stroke is
+		// made with its first model (brush_step()), and taken back only while it's the last one of the history
+		auto const *step{brush_step(false)};
+		auto const last{step != nullptr && false == m_history.empty() && step == &m_history.back()};
 		end_brush_stroke();
 		m_brush_cancelled = true;
-		if (m_history.size() > m_brush_history_mark)
+		if (last)
 		{
 			undo_last();
 			g_redo.clear();

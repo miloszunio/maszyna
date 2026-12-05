@@ -197,6 +197,12 @@ bool global_settings::ConfigParseGeneral(cParser& Parser, const std::string& tok
         return true;
     }
 
+    if (token == "snapshotsdir")
+    {
+        ParseOne(Parser, snapshot_dir, 1);
+        return true;
+    }
+
     if (token == "execonexit")
     {
         ParseOne(Parser, exec_on_exit, 1);
@@ -284,6 +290,101 @@ bool global_settings::ConfigParseAudio(cParser& Parser, const std::string& token
     if (token == "sound.volume.ambient")
     {
         ParseOneClamped(Parser, EnvironmentAmbientVolume, 0.f, 1.f);
+        return true;
+    }
+
+    if (token == "sound.railsinging")
+    {
+        ParseOne(Parser, RailSinging);
+        return true;
+    }
+
+    if (token == "sound.railsinging.volume")
+    {
+        ParseOneClamped(Parser, RailSingingVolume, 0.0, 2.0);
+        return true;
+    }
+
+    if (token == "sound.railsinging.range")
+    {
+        ParseOneClamped(Parser, RailSingingRange, 100.0, 5000.0);
+        return true;
+    }
+
+    if (token == "sound.railsinging.full")
+    {
+        ParseOneClamped(Parser, RailSingingFull, 0.0, 5000.0);
+        return true;
+    }
+
+    if (token == "sound.railsinging.decay")
+    {
+        ParseOneClamped(Parser, RailSingingDecay, 0.0, 0.2);
+        return true;
+    }
+
+    if (token == "sound.railsinging.nearboost")
+    {
+        ParseOneClamped(Parser, RailSingingNearBoost, 0.0, 20.0);
+        return true;
+    }
+
+    return ConfigParseAudioDevice(Parser, token);
+}
+
+bool global_settings::ConfigParseAudioDevice(cParser& Parser, const std::string& token)
+{
+    if (token == "sound.outputmode")
+    {
+        AudioOutputMode = Parser.getToken<std::string>(true);
+        return true;
+    }
+
+    if (token == "sound.hrtf")
+    {
+        AudioHrtf = Parser.getToken<std::string>(true);
+        return true;
+    }
+
+    if (token == "sound.hrtf.profile")
+    {
+        AudioHrtfProfile = Parser.getToken<std::string>(false);
+        return true;
+    }
+
+    if (token == "sound.resampler")
+    {
+        AudioResampler = Parser.getToken<std::string>(false);
+        return true;
+    }
+
+    if (token == "sound.limiter")
+    {
+        AudioLimiter = Parser.getToken<std::string>(true);
+        return true;
+    }
+
+    if (token == "sound.frequency")
+    {
+        ParseOneClamped(Parser, AudioFrequency, 0, 192000);
+        return true;
+    }
+
+    if (token == "sound.doppler")
+    {
+        ParseOneClamped(Parser, AudioDoppler, 0.f, 10.f);
+        return true;
+    }
+
+    if (token == "sound.efx.lowpass")
+    {
+        ParseOne(Parser, AudioLowpass);
+        return true;
+    }
+
+    if (token == "sound.efx.airabsorption")
+    {
+        ParseOneClamped(Parser, AudioAirAbsorption, 0.f, 10.f);
         return true;
     }
 
@@ -401,7 +502,8 @@ bool global_settings::ConfigParseGraphics(cParser& Parser, const std::string& to
         else if (GfxRenderer == "vulkan14")
             GfxRenderer = "vulkan";
 
-        if ((GfxRenderer != "default") && (GfxRenderer != "vulkan"))
+        // "null" draws nothing and loads no textures, for the test runs
+        if ((GfxRenderer != "default") && (GfxRenderer != "vulkan") && (GfxRenderer != "null"))
         {
             // the legacy OpenGL 2.1 renderer ("legacy", "simple" and other values) and the NVRHI renderer ("experimental") were removed
             WriteLog("eu07.ini: gfxrenderer \"" + GfxRenderer + "\" is no longer supported, using \"default\"");
@@ -605,6 +707,12 @@ bool global_settings::ConfigParseTest(cParser& Parser, std::string_view const To
         return true;
     }
 
+    if (Token == "test.fail_on_derailment")
+    {
+        ParseOne(Parser, test.fail_on_derailment);
+        return true;
+    }
+
     return false;
 }
 
@@ -626,6 +734,14 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
     if (token == "physicslog.trains")
     {
         ParseOne(Parser, WriteTrainLogFlag);
+        return true;
+    }
+
+    // the saved odometer states of the vehicles not run for this many days are dropped, 0 = never (vehicle/odometer.h)
+    if (token == "odometer.expiry")
+    {
+        ParseOne(Parser, odometer_expiry);
+        odometer_expiry = std::max(0, odometer_expiry);
         return true;
     }
 
@@ -1002,6 +1118,12 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
         return true;
     }
 
+    if (token == "driverfigure.followsdirection")
+    {
+        ParseOne(Parser, DriverFigureFollowsDirection, 1, false);
+        return true;
+    }
+
     if (token == "ai.brakesetting.cw1")
     {
         ParseOne(Parser, AIBrakeSettingCw1, 1, false);
@@ -1038,7 +1160,12 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
     {
         std::string text;
         ParseOne(Parser, text);
-        Global.random_seed = seed_of(text);
+        // nothing after the key gives no seed; anything else does, 0 too
+        if (auto const seed{seed_given(text)})
+        {
+            Global.random_seed = *seed;
+            Global.random_seed_given = true;
+        }
         return true;
     }
 
@@ -1086,11 +1213,17 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
 
     if (token == "physics.derailment")
     {
-        // new: the physical criteria (McZapkie/derailment.h), old: the legacy draw, off: no derailment from the speed,
+        // new: the physical criteria (physics/derailment.h), old: the legacy draw, off: no derailment from the speed,
         // monitor: the legacy draw, and the criteria to the log
         std::string model;
         ParseOne(Parser, model, 1);
         derailment = derailment_model_of(model);
+        return true;
+    }
+
+    if (token == "physics.derailment.trustlimits")
+    {
+        ParseOne(Parser, derailment_trust_limits, 1);
         return true;
     }
 
@@ -1102,7 +1235,7 @@ bool global_settings::ConfigParseSimulation(cParser& Parser, const std::string& 
 
     if (token == "physics.collisions")
     {
-        // new: the crush of the ends past the buffers (McZapkie/collision.h), old: the legacy rule, monitor: the legacy
+        // new: the crush of the ends past the buffers (physics/collision.h), old: the legacy rule, monitor: the legacy
         // rule, and the crush to the log
         std::string model;
         ParseOne(Parser, model, 1);
@@ -1505,6 +1638,12 @@ bool global_settings::ConfigParseDebug(cParser& Parser, const std::string& token
         return true;
     }
 
+    if (token == "debug.perflog")
+    {
+        ParseOne(Parser, debug_perflog);
+        return true;
+    }
+
     if (token == "debuglog")
     {
         std::string value;
@@ -1549,6 +1688,12 @@ bool global_settings::ConfigParseDebug(cParser& Parser, const std::string& token
     if (token == "logs.filter")
     {
         ParseOne(Parser, DisabledLogTypes);
+        return true;
+    }
+
+    if (token == "logs.filecase")
+    {
+        ParseOne(Parser, FileCaseLog);
         return true;
     }
 
@@ -1708,6 +1853,9 @@ void global_settings::ConfigParse(cParser& Parser, config_source const Source)
             break;
 
         if (ConfigParse_gfx(Parser, token))
+            continue;
+
+        if (ConfigParse_gfx_lamps(Parser, token))
             continue;
 
         if (ConfigParseGeneral(Parser, token))
@@ -2265,6 +2413,7 @@ global_settings::ConfigParse_gfx_sky( cParser &Parser, std::string_view const To
     else if( Token == "gfx.lights.headlights" ) { readswitch( gfx_lights_headlights ); }
     else if( Token == "gfx.lights.cab" ) { readswitch( gfx_lights_cab ); }
     else if( Token == "gfx.lights.freespot.intensity" ) { readvalue( gfx_lights_freespot_intensity, 0.f, 1000.f ); }
+    else if( Token == "gfx.lights.freespot.far" ) { readswitch( gfx_lights_freespot_far ); }
     else if( Token == "gfx.lights.compartment.intensity" ) { readvalue( gfx_lights_compartment_intensity, 0.f, 100.f ); }
     else if( Token == "gfx.lights.cab.intensity" ) { readvalue( gfx_lights_cab_intensity, 0.f, 100.f ); }
     else if( Token == "gfx.lights.cab.bounce" ) { readvalue( gfx_lights_cab_bounce, 0.f, 1.f ); }
@@ -2310,6 +2459,20 @@ global_settings::ConfigParse_gfx_sky( cParser &Parser, std::string_view const To
     else if( Token == "gfx.skyvisibility.tunnels" ) { readswitch( gfx_skyvisibility_tunnels ); }
     else if( Token == "gfx.tunnelflags" ) { readswitch( gfx_tunnelflags ); }
     else if( Token == "gfx.lights.range" ) { readvalue( gfx_lights_range, 0.f, 2000.f ); }
+    else if( Token == "moths" ) { readswitch( moths ); }
+    else if( Token == "moths.share" ) { readvalue( moths_share, 0.f, 1.f ); }
+    else if( Token == "moths.range" ) { readvalue( moths_range, 0.f, 500.f ); }
+    else if( Token == "moths.temperature" ) { readvalue( moths_temperature, -50.f, 50.f ); }
+    else if( Token == "deer" ) { readswitch( deer ); }
+    else if( Token == "deer.interval" ) { readvalue( deer_interval, 0.0f, 100000.0f ); }
+    else if( Token == "deer.distance" ) { readvalue( deer_distance, 100.0f, 10000.0f ); }
+    else if( Token == "deer.chance" ) { readvalue( deer_chance, 0.0f, 1.0f ); }
+    else if( Token == "deer.hornrange" ) { readvalue( deer_hornrange, 0.0f, 5000.0f ); }
+    else if( Token == "deer.reactiontime" ) { readvalue( deer_reactiontime, 0.0f, 60.0f ); }
+    else if( Token == "deer.reactiondistance" ) { readvalue( deer_reactiondistance, 0.0f, 1000.0f ); }
+    else if( Token == "deer.fleedistance" ) {
+        // of the test builds before deer.reactiontime, never in a release: its value is passed over
+        Parser.getTokens( 1 ); }
     else if( Token == "gfx.lights.shadows" ) {
         // no/low/medium/high, or the number of the level
         Parser.getTokens( 1 );
@@ -2461,6 +2624,32 @@ global_settings::ConfigParse_gfx_sky( cParser &Parser, std::string_view const To
     return true;
 }
 
+bool
+global_settings::ConfigParse_gfx_lamps( cParser &Parser, std::string_view const Token ) {
+
+    // a list of names separated with |, or "no" for none
+    auto const readlist = [&Parser]( std::string &Value ) {
+        Parser.getTokens( 1 );
+        Parser >> Value;
+        if( Value == "no" ) { Value.clear(); } };
+    auto const readvalue = [&Parser]( float &Value, float const Min, float const Max ) {
+        Parser.getTokens( 1 );
+        Parser >> Value;
+        Value = std::clamp( Value, Min, Max ); };
+
+    if( Token == "gfx.lights.points.near" ) {
+        Parser.getTokens( 1 );
+        Parser >> gfx_lights_points_near; }
+    else if( Token == "gfx.lights.stars" ) { readlist( gfx_lights_stars ); }
+    else if( Token == "gfx.lights.freespot.mincone" ) { readvalue( gfx_lights_freespot_mincone, 0.f, 89.f ); }
+    else if( Token == "gfx.lights.lamps.gain" ) { readvalue( gfx_lights_lamps_gain, 0.1f, 10.f ); }
+    else if( Token == "gfx.lights.lamps.range" ) { readvalue( gfx_lights_lamps_range, 0.f, 10000.f ); }
+    else if( Token == "gfx.lights.hideglow" ) { readlist( gfx_lights_hideglow ); }
+    else { return false; }
+
+    return true;
+}
+
 void
 global_settings::export_as_text( std::ostream &Output ) const {
 
@@ -2495,12 +2684,29 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "sound.volume.vehicle", VehicleVolume );
     export_as_text( Output, "sound.volume.positional", EnvironmentPositionalVolume );
     export_as_text( Output, "sound.volume.ambient", EnvironmentAmbientVolume );
+    export_as_text( Output, "sound.railsinging", RailSinging );
+    export_as_text( Output, "sound.railsinging.volume", RailSingingVolume );
+    export_as_text( Output, "sound.railsinging.range", RailSingingRange );
+    export_as_text( Output, "sound.railsinging.full", RailSingingFull );
+    export_as_text( Output, "sound.railsinging.decay", RailSingingDecay );
+    export_as_text( Output, "sound.railsinging.nearboost", RailSingingNearBoost );
     export_as_text( Output, "sound.asyncload", AudioAsyncLoad );
     export_as_text( Output, "fmradio.enabled", fmradio_enabled );
     export_as_text( Output, "fmradio.cleansound", fmradio_cleansound );
     export_as_text( Output, "fmradio.stations", fmradio_stations );
+    export_as_text( Output, "sound.maxsources", audio_max_sources );
+    export_as_text( Output, "sound.outputmode", AudioOutputMode );
+    export_as_text( Output, "sound.hrtf", AudioHrtf );
+    export_as_text( Output, "sound.hrtf.profile", AudioHrtfProfile );
+    export_as_text( Output, "sound.resampler", AudioResampler );
+    export_as_text( Output, "sound.limiter", AudioLimiter );
+    export_as_text( Output, "sound.frequency", AudioFrequency );
+    export_as_text( Output, "sound.doppler", AudioDoppler );
+    export_as_text( Output, "sound.efx.lowpass", AudioLowpass );
+    export_as_text( Output, "sound.efx.airabsorption", AudioAirAbsorption );
     export_as_text( Output, "physicslog", WriteLogFlag );
     export_as_text( Output, "physicslog.trains", WriteTrainLogFlag );
+    export_as_text( Output, "odometer.expiry", odometer_expiry );
     if( BlackBox ) {
         export_as_text( Output, "blackbox", *BlackBox );
     }
@@ -2511,11 +2717,13 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "physics.pipewake", physics_pipewake );
     export_as_text( Output, "performance.multithreading", performance_multithreading );
     export_as_text( Output, "debug.memorystats", debug_memorystats );
+    export_as_text( Output, "debug.perflog", debug_perflog );
     export_as_text( Output, "debuglog", iWriteLogEnabled );
     export_as_text( Output, "multiplelogs", MultipleLogs );
     export_as_text( Output, "crashdump.full", crashdump_full );
     export_as_text( Output, "showsystemconsole", ShowSystemConsole );
     export_as_text( Output, "logs.filter", DisabledLogTypes );
+    export_as_text( Output, "logs.filecase", FileCaseLog );
     Output
         << "mousescale "
         << fMouseXScale << " "
@@ -2564,6 +2772,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
         track_buckling == track_buckling_mode::automatic ? "auto" :
         "scenery" } );
     export_as_text( Output, "ai.trainman", AITrainman );
+    export_as_text( Output, "driverfigure.followsdirection", DriverFigureFollowsDirection );
     export_as_text( Output, "controlcoupling.enginecheck", control_coupling_engine_check );
     std::string couplerphysics { coupler_physics ? "yes" : "no" };
     if( coupler_physics_all ) {
@@ -2571,6 +2780,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
     }
     export_as_text( Output, "couplerphysics", couplerphysics );
     export_as_text( Output, "physics.derailment", std::string{ name_of( derailment ) } );
+    export_as_text( Output, "physics.derailment.trustlimits", derailment_trust_limits );
     export_as_text( Output, "physics.trackcheck", track_check );
     export_as_text( Output, "physics.collisions", std::string{ name_of( collisions ) } );
     export_as_text( Output, "ai.brakesetting.cw1", AIBrakeSettingCw1 );
@@ -2746,6 +2956,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "test.pass_on_standstill", test.pass_on_standstill );
     export_as_text( Output, "test.fail_if_stop_overran", test.fail_if_stop_overran );
     export_as_text( Output, "test.no_movement_before_pass", test.no_movement_before_pass );
+    export_as_text( Output, "test.fail_on_derailment", test.fail_on_derailment );
     for( auto const &vehicle : test.vehicles ) {
         export_as_text( Output, "test.vehicle", vehicle );
     }
@@ -2844,9 +3055,16 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "gfx.lights.headlights", gfx_lights_headlights );
     export_as_text( Output, "gfx.lights.cab", gfx_lights_cab );
     export_as_text( Output, "gfx.lights.freespot.intensity", gfx_lights_freespot_intensity );
+    export_as_text( Output, "gfx.lights.freespot.far", gfx_lights_freespot_far );
     export_as_text( Output, "gfx.lights.compartment.intensity", gfx_lights_compartment_intensity );
     export_as_text( Output, "gfx.lights.cab.intensity", gfx_lights_cab_intensity );
     export_as_text( Output, "gfx.lights.cab.bounce", gfx_lights_cab_bounce );
+    export_as_text( Output, "gfx.lights.points.near", gfx_lights_points_near );
+    export_as_text( Output, "gfx.lights.stars", gfx_lights_stars.empty() ? std::string{ "no" } : gfx_lights_stars );
+    export_as_text( Output, "gfx.lights.freespot.mincone", gfx_lights_freespot_mincone );
+    export_as_text( Output, "gfx.lights.lamps.gain", gfx_lights_lamps_gain );
+    export_as_text( Output, "gfx.lights.lamps.range", gfx_lights_lamps_range );
+    export_as_text( Output, "gfx.lights.hideglow", gfx_lights_hideglow.empty() ? std::string{ "no" } : gfx_lights_hideglow );
     export_as_text( Output, "gfx.cabprobe", std::string{ gfx_cabprobe == 3 ? "high" : gfx_cabprobe == 2 ? "medium" : gfx_cabprobe == 1 ? "low" : "no" } );
     export_as_text( Output, "gfx.cabprobe.interval", gfx_cabprobe_interval );
     export_as_text( Output, "gfx.cabprobe.bounce", gfx_cabprobe_bounce );
@@ -2864,6 +3082,17 @@ global_settings::export_as_text( std::ostream &Output ) const {
     export_as_text( Output, "gfx.skyvisibility.tunnels", gfx_skyvisibility_tunnels );
     export_as_text( Output, "gfx.tunnelflags", gfx_tunnelflags );
     export_as_text( Output, "gfx.lights.range", gfx_lights_range );
+    export_as_text( Output, "moths", moths );
+    export_as_text( Output, "moths.share", moths_share );
+    export_as_text( Output, "moths.range", moths_range );
+    export_as_text( Output, "moths.temperature", moths_temperature );
+    export_as_text( Output, "deer", deer );
+    export_as_text( Output, "deer.interval", deer_interval );
+    export_as_text( Output, "deer.distance", deer_distance );
+    export_as_text( Output, "deer.chance", deer_chance );
+    export_as_text( Output, "deer.hornrange", deer_hornrange );
+    export_as_text( Output, "deer.reactiontime", deer_reactiontime );
+    export_as_text( Output, "deer.reactiondistance", deer_reactiondistance );
     export_as_text( Output, "gfx.lights.shadows", std::string{ gfx_lights_shadows == 3 ? "high" : gfx_lights_shadows == 2 ? "medium" : gfx_lights_shadows == 1 ? "low" : "no" } );
     export_as_text( Output, "gfx.lights.shadows.cab", gfx_lights_shadows_cab );
     export_as_text( Output, "gfx.lights.shadows.lamps", gfx_lights_shadows_lamps );
@@ -2921,6 +3150,7 @@ global_settings::export_as_text( std::ostream &Output ) const {
             << network_client->first << " " << network_client->second << "\n";
     }
     export_as_text( Output, "execonexit", exec_on_exit );
+    export_as_text( Output, "snapshotsdir", snapshot_dir );
 }
 
 template <>
