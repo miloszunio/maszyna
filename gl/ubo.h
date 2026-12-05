@@ -115,9 +115,10 @@ namespace gl
     const size_t SNOW_WAKE_TEX = MAX_TEXTURES + HELPER_TEXTURES + 22;
     // the snow lying around the camera (opengl46_snow, snow.glsl): a texel of four floats (RGBA32F) for every texel of the maps of
     // the occlusion of the sky (gfx::sky_occlusion), toroidal as they are: the height of the surface of the snow, its depth, the
-    // ceiling over it and how much it is blown off (-1) or blown in (1). a texture and not a storage buffer, as the storage buffer
-    // points integrated Intel graphics offer are all taken (MAX_SSBO_BINDINGS). bound directly with every pass, a stand-in of one
-    // texel without the drifts
+    // ceiling over it and how much it is blown off (-1) or blown in (1). a texture and not a storage buffer: integrated Intel
+    // graphics offer 16 storage buffer points, and the point 18 it had was the one of the cells of the rain as well. bound directly
+    // with every pass, a stand-in of one texel without the drifts (20 and 21 are WATER_SNOW_*_TEX, below; 22 is left to the haze
+    // of the snow the vehicles throw up, #577)
     const size_t SNOW_CELLS_TEX = MAX_TEXTURES + HELPER_TEXTURES + 23;
 
     struct scene_ubs
