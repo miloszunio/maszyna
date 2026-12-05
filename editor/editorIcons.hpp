@@ -72,6 +72,10 @@ enum class icon
 	wires,
 	// the check of the geometry of the tracks against the norms, after the catenary for the same reason
 	norms,
+	// the terrain led to a target height, and the field cut out of it with its own material: till now these shared the icons of
+	// the track profile (level) and of grass (field), added at the end for the same reason as the others above
+	level,
+	field,
 	count
 };
 

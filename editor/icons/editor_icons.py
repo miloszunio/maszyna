@@ -482,12 +482,27 @@ def norms(d):
     poly(d, [(8, 34), (8, 58), (32, 58)], outline=True, width=W - 6)
 
 
+def level(d):
+    # a spirit level: the body, the bubble in its window between the lines either side of the middle
+    rect(d, 4, 25, 60, 39, outline=True, width=W - 2, radius=7)
+    line(d, [(20, 18), (20, 46)], W - 8)
+    line(d, [(44, 18), (44, 46)], W - 8)
+    circle(d, 32, 32, 8, outline=True, width=W - 6)
+
+
+def field(d):
+    # a field cut out of the terrain, its own material: the outline of the plot, the furrows ploughed across it
+    poly(d, [(6, 54), (12, 16), (48, 10), (58, 48), (40, 60), (14, 60)], outline=True, width=W - 6)
+    for y in (22, 32, 42):
+        line(d, [(14, y + 3), (52, y - 3)], W - 10)
+
+
 ICONS = [select, insert, brush, area_fill, copy_to_bank, translate, rotate, scale,
          local_space, ortho, perspective, sculpt, smooth, chunks, orthophoto, road,
          place, lanes, lay_track, switch, straight, curve, signal, objects,
          vehicle, profile, speed, joints, infra, gauge, turntable, parallel, station, kilometrage, more, work_surroundings,
          work_tracks, work_roads, work_terrain, station_signals, line_block, hole, grass, catenary,
-         work_catenary, gantry, wires, norms]
+         work_catenary, gantry, wires, norms, level, field]
 
 
 def cutouts(name, d):
