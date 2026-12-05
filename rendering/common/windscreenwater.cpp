@@ -586,16 +586,26 @@ void windscreen_water::build(TModel3d &Cab)
 			if (auto const *opengl{m_host.material(material)}; (opengl != nullptr) && (opengl->shader != nullptr) && (opengl->shader->texture_conf.count("wipermask") > 0))
 				m_kinds.emplace_back(material, glass_kind(opengl));
 		}
-		if ((material != null_handle) && (material > 0) && (Submodel->eType == GL_TRIANGLES) && (std::find(materials.begin(), materials.end(), material) == materials.end()) && is_glass(m_host.material(material)))
+		// a glass found by its shape before stays one in any weather (its shader of the rain may not be a glass of the water)
+		if ((material != null_handle) && (material > 0) && (Submodel->eType == GL_TRIANGLES) && (std::find(materials.begin(), materials.end(), material) == materials.end()) &&
+		    (is_glass(m_host.material(material)) || m_foundahead.contains(material)))
 		{
 			materials.push_back(material);
 		}
 	});
-	// a cab without glasses of rain_windscreen: with gfx.windscreen.auto they are told by their shape
-	auto const found{materials.empty() && Global.gfx_windscreen_auto};
-	if (found)
+	// a cab without glasses of rain_windscreen: with gfx.windscreen.auto they are told by their shape, once; built again (the
+	// weather changed) it has the glasses found then
+	auto const refound{(false == materials.empty()) && std::ranges::all_of(materials, [this](material_handle const Material) { return m_foundahead.contains(Material); })};
+	auto const found{refound || (materials.empty() && Global.gfx_windscreen_auto)};
+	if (found && (false == refound))
 	{
 		materials = find_glasses(root, lower, upper, FOUND_LEAST_AREA);
+		// their kind kept, so the change of the weather to the snow builds them again as glasses of the snow
+		for (auto const material : materials)
+		{
+			if (auto const *opengl{m_host.material(material)}; (opengl != nullptr) && (opengl->shader != nullptr))
+				m_kinds.emplace_back(material, glass_kind(opengl));
+		}
 	}
 	if (materials.empty())
 	{
@@ -819,7 +829,9 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 	                      "param_raindrop_grid_size: 70\n"
 	                      "}\n"};
 	auto const glass{m_host.create("internal_src:windscreen/" + Kind + "/" + source->GetName(), definition)};
-	if ((glass == null_handle) || (false == is_glass(m_host.material(glass))))
+	// a glass of either weather: the rain_windscreen of the rain may have no slot of the water, the one of the snow has its own
+	auto const *made{glass != null_handle ? m_host.material(glass) : nullptr};
+	if ((made == nullptr) || (made->shader == nullptr) || (made->shader->texture_conf.count("wipermask") == 0))
 	{
 		ErrorLog("windscreen water: no material of rain_windscreen for the glass " + source->GetName());
 		return null_handle;
