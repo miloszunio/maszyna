@@ -809,6 +809,7 @@ material_handle windscreen_water::glass_material(material_handle const Source, s
 	                      diffuse +
 	                      "\n"
 	                      "texture_raindropsatlas: textures/fx/raindrops-atlas\n"
+	                      "texture_normalmap: textures/fx/raindrops_normalmap\n"
 	                      "texture_wipermask: internal_src:windscreen/nowipers\n"
 	                      // in the snow the glass takes the shader of the snow, as the materials of the glasses do (a snow: block)
 	                      "snow: {\n"
