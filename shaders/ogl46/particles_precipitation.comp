@@ -13,12 +13,15 @@
 
 layout(local_size_x = PARTICLE_GROUP_SIZE) in;
 
+// the share of the light of the fog a flake takes at least
+const float FLAKE_FOG_LIGHT = 0.8;
+
 // x, y: first particles of the second and of the third box, z: particles, w: 1 for snow, 0 for rain
 layout(location = 0) uniform uvec4 counts;
 // xyz: how far the wind took the particles less where the camera is, in each box (metres, 0 to the size of the box); w: how
 // far they fell in it, 0 to 16 sizes of the box
 layout(location = 1) uniform vec4 offsets[3];
-// xyz: size of each box, metres; w unused
+// xyz: size of each box, metres; w: speed of the wind the flakes drift with (m/s, 0 for rain), for its gusts
 layout(location = 4) uniform vec4 sizes;
 // xyz: velocity of the wind less the one of the camera, m/s; w: speed of the fall
 layout(location = 5) uniform vec4 velocity;
@@ -26,9 +29,21 @@ layout(location = 5) uniform vec4 velocity;
 layout(location = 6) uniform vec4 timing;
 // the world axes around the camera to the view space of the pass
 layout(location = 7) uniform mat4 view;
-// y: how much a particle scatters the light onwards, z: brightness, w: 1 for the snow drawn as flakes (gfx.precipitation.flakes)
+// y: how much a particle scatters the light onwards, z: brightness
 layout(location = 11) uniform vec4 options;
 layout(location = 12) uniform vec4 planes[5];
+
+// the eddies of the wind at a place in the air which drifts with it, a field of about unit size changing smoothly over 3 to
+// 4 metres and over a second or two. its waves are whole numbers of them over Period (the largest box), so it has no seam where
+// the place wraps around
+vec3 wind_eddy(vec3 place, float period, float seconds)
+{
+	vec3 turn = place * (6.2831853 / period);
+	return vec3(
+		sin(dot(turn, vec3(10.0, 6.0, 4.0)) + 1.1 * seconds) + 0.5 * sin(dot(turn, vec3(-7.0, 5.0, 15.0)) + 1.9 * seconds),
+		0.5 * sin(dot(turn, vec3(4.0, -13.0, 9.0)) + 1.4 * seconds),
+		sin(dot(turn, vec3(-9.0, 6.0, 11.0)) + 1.3 * seconds) + 0.5 * sin(dot(turn, vec3(13.0, -4.0, -7.0)) + 2.3 * seconds)) * 0.67;
+}
 
 void main()
 {
@@ -44,44 +59,73 @@ void main()
 	// the speed of the fall is (16 + k) / 16 of the common one, so a whole number of sizes of the box (16 of them) of the common
 	// fall is a whole number of them for every particle, and the fall can be kept within 16 sizes
 	float pace = (16.0 + floor(particle_random(state) * 7.0) - 3.0) / 16.0;
-	float width = snow ? mix(0.004, 0.012, particle_random(state)) : mix(0.0012, 0.0025, particle_random(state));
+	float width = snow ? mix(0.002, 0.006, particle_random(state)) : mix(0.0012, 0.0025, particle_random(state));
 	vec3 move = vec3(velocity.xyz) + vec3(0.0, -velocity.w * pace, 0.0);
 	vec3 place = home + offsets[box].xyz - vec3(0.0, offsets[box].w * pace, 0.0);
+	// where the edge of the streak starts to fade, in its radii, and the share of its opacity it keeps
+	float blur = 0.35;
+	float presence = 1.0;
 	if (snow)
 	{
-		// the flakes flutter about their way
-		float amplitude = mix(0.1, 0.35, particle_random(state));
-		vec2 frequency = mix(vec2(1.5), vec2(5.0), vec2(particle_random(state), particle_random(state)));
+		// a few bigger flakes right at the camera (8 to 15 mm), out of focus: blurred all over, see-through
+		if ((box == 0U) && (particle_random(state) < 0.04))
+		{
+			width = mix(0.008, 0.015, particle_random(state));
+			blur = 0.0;
+			presence = 0.3;
+		}
+		// the flakes sway a little about their way, all of them going together with the wind: the sway is slow and
+		// small next to the fall, so the direction of the streaks hardly spreads
+		float amplitude = mix(0.03, 0.1, particle_random(state));
+		vec2 frequency = mix(vec2(0.8), vec2(2.0), vec2(particle_random(state), particle_random(state)));
 		vec2 phase = vec2(particle_random(state), particle_random(state)) * 6.2831853;
 		vec2 angle = frequency * timing.x + phase;
 		place.xz += amplitude * sin(angle);
 		move.xz += amplitude * frequency * cos(angle);
+		// and each flake wanders a little off the way of its eddy, slowly, more in a stronger wind
+		vec3 wander = vec3(particle_random(state), particle_random(state), particle_random(state)) * 6.2831853;
+		move += vec3(1.0, 0.5, 1.0) * (0.1 * sizes.w) * sin(wander + vec3(0.7, 0.9, 0.8) * timing.x);
 	}
 	// within the box around the camera
 	vec3 world = mod(place, size) - 0.5 * size;
-	float opacity = timing.z;
-	// fading at the walls of the box, where the particles wrap around, and right at the camera
-	vec3 walls = abs(world) / (0.5 * size);
-	opacity *= 1.0 - smoothstep(0.7, 1.0, max(max(walls.x, walls.y), walls.z));
+	if (snow)
+	{
+		// the eddies of the wind turn the flakes about its way, the more the stronger it blows (up to about 0.3 of its speed):
+		// the flakes of an eddy go together, the next eddy, 3 to 4 m away, another way. the field drifts with the wind: world less the offset of the largest
+		// box is a place in the air, the same for all the boxes
+		move += wind_eddy(world - offsets[2].xyz, sizes.z, timing.x) * (0.3 * sizes.w);
+	}
+	float opacity = timing.z * presence;
+	// fading out with the distance from the camera, round and over the outer half of the reach of the box, so a box shows no
+	// walls where its particles wrap around: going against the wind (or driving), the denser smaller boxes take over gradually
+	// instead of the snow starting at a plane a few metres ahead. and fading right at the camera
+	float reach = length(world) / (0.5 * size);
+	opacity *= 1.0 - smoothstep(0.45, 1.0, reach);
 	opacity *= smoothstep(0.15, 0.6, length(world));
 	// none under the roofs, the bridges, in the tunnels
 	opacity *= 1.0 - sky_occlusion_cover(world);
 	if (opacity <= 0.002)
 		return;
 	vec3 tail = -move * timing.y;
-	// a drop is drawn as a streak up to 3 m long, and so is a flake, as it always was. with gfx.precipitation.flakes (options.w) a
-	// flake is at most three times as long as it is wide, and near the camera shorter still, 3 cm a metre away: drawn as long as
-	// its way in the time of a streak, every flake of a storm is a strip the same way, the snow a field of stripes
-	bool flakes = snow && (options.w > 0.5);
+	// a drop is drawn as a streak up to 3 m long. a flake is drawn at most three times as long as it is wide (6 to 18 mm), and
+	// near the camera shorter still, 3 cm a metre away: drawn as long as its way in the time of a streak, every flake of a storm
+	// was a thin strip the same way, the snow a field of stripes. a big flake out of focus is a blot, not a strip
 	float streak = length(tail);
-	float longest = flakes ? min(min(0.08, 0.03 * length(world)), 3.0 * width) : 3.0;
+	float longest = snow ? min(min(0.08, 0.03 * length(world)), 3.0 * width) : 3.0;
+	if (snow && (blur == 0.0))
+		longest = min(longest, 2.0 * width);
 	if (streak > longest)
 		tail *= longest / streak;
 	if (false == particle_visible(planes, world + 0.5 * tail, 0.5 * length(tail) + width))
 		return;
 	vec3 color = particle_light((view * vec4(world, 1.0)).xyz, world, options.y);
-	// a flake drawn as one carries its number (1 to 1024), for the shape the draw gives it near the camera; a drop and a flake drawn
-	// as a streak none
-	float number = flakes ? float(1U + (particle_hash(index ^ 0x5BD1E995U) & 1023U)) : 0.0;
-	particle_emit(world, width, vec4(tail, number), color * options.z, opacity, uint(timing.w));
+	// a flake in the fog takes at least the light the fog around it scatters: at night in a snowstorm lit by the lamps the flakes
+	// near the camera are not dark strips against the lit fog
+	if (snow)
+		color = max(color, fog_color * FLAKE_FOG_LIGHT);
+	// a flake carries its number above its blur (blur + 2 * number, 1 to 1024), for the shape the draw gives it near the camera
+	float shape = blur;
+	if (snow)
+		shape += 2.0 * float(1U + (particle_hash(index ^ 0x5BD1E995U) & 1023U));
+	particle_emit(world, width, vec4(tail, shape), color * options.z, opacity, uint(timing.w));
 }

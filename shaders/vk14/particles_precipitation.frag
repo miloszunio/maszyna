@@ -8,7 +8,7 @@ layout(location = 3) in vec4 f_pos;
 layout(location = 13) in vec4 f_color;
 layout(location = 17) in vec4 f_streak;
 layout(location = 16) in float f_soft;
-layout(location = 18) in float f_flake;
+layout(location = 18) in float f_blur;
 
 layout(location = 4) in vec4 f_clip_pos;
 layout(location = 5) in vec4 f_clip_future_pos;
@@ -19,12 +19,6 @@ layout(location = 5) in vec4 f_clip_future_pos;
 #include "particle_soft.glsl"
 
 layout(location = 0) out vec4 out_color;
-#ifdef NO_MOTION_OUTPUT
-// a pass without the velocity target: the writes go nowhere
-vec4 out_motion;
-#else
-layout(location = 1) out vec4 out_motion;
-#endif
 
 // the random numbers of a flake, 0..1, by its number and a layer
 vec4 flake_random(float number, float layer)
@@ -48,7 +42,7 @@ float flake_cover(vec2 p, float number, float soft)
 		float size = mix(0.28, 0.5, r.z);
 		vec2 d = p - centre;
 		float dist = length(d);
-		// atan(0, 0) is undefined (NaN on some drivers): a pixel of NaN the post-processing smears over the screen
+		// atan(0, 0) is undefined (NaN on some drivers): a pixel of NaN the post-processing smeared over the screen in bands
 		float theta = ((dist > 1e-6) ? atan(d.y, d.x) : 0.0) + r.w * 6.2831853;
 		// the six arms: the outline reaches further along them, and they hold more of the ice than the lace between
 		float arms = pow(abs(cos(3.0 * theta)), 6.0);
@@ -59,19 +53,31 @@ float flake_cover(vec2 p, float number, float soft)
 	}
 	return 1.0 - clear;
 }
+#ifdef NO_MOTION_OUTPUT
+// a pass without the velocity target: the writes go nowhere
+vec4 out_motion;
+#else
+layout(location = 1) out vec4 out_motion;
+#endif
 
 void main()
 {
-	// the place from the axis of the streak, in its radii
+	// a flake brings its number above its blur (particles_precipitation.comp)
+	float number = floor(f_blur * 0.5);
+	float blur = f_blur - 2.0 * number;
 	float along = clamp(f_streak.y, 0.0, f_streak.w);
+	// the place from the axis of the streak, in its radii
 	vec2 local = vec2(f_streak.x, f_streak.y - along) / max(f_streak.z, 1e-6);
 	float offaxis = length(local);
-	float cover = 1.0 - smoothstep(0.35, 1.0, offaxis);
-	// a flake big enough on the screen to be seen (its radius in pixels) is drawn as one, its edge a pixel wide; a drop and a far
-	// flake stay a round streak
+	float cover = 1.0 - smoothstep(blur, 1.0, offaxis);
+	// the radius of the particle in pixels
 	float pixels = f_streak.z / max(fwidth(f_streak.x), 1e-6);
-	if ((f_flake > 0.5) && (pixels > 3.0))
-		cover = mix(cover, flake_cover(local, f_flake, max(1.5 / pixels, 0.02)), smoothstep(3.0, 8.0, pixels));
+	if ((number > 0.0) && (pixels > 3.0))
+	{
+		// a flake big enough on the screen to be seen is drawn as one, its edge a pixel wide, a blurred one (out of focus) soft
+		float soft = max(1.5 / pixels, (blur > 0.0) ? 0.02 : 0.2);
+		cover = mix(cover, flake_cover(local, number, soft), smoothstep(3.0, 8.0, pixels));
+	}
 	float alpha = f_color.a * cover;
 	alpha *= mix(1.0, 0.4, along / max(f_streak.w, 1e-6));
 	alpha *= particle_soft_fade(f_soft, -f_pos.z);
