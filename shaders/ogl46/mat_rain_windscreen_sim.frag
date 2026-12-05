@@ -1058,8 +1058,8 @@ void main()
 			}
 			// the snow the blades push in front of them and leave at the ends of their sweep
 			float pile = max(wipe.ahead * min(gathered * 2.0, 1.0) * (0.4 + 0.6 * min(wipe.swept * 2.5, 1.0)), rw_rim(f_coord, 0.006 * rw_scale, maskstep) * working * heavy);
-			float packed = rw_noise2(glass / (0.0015 * rw_scale), 15u).x;
-			snowcover = max(snowcover, smoothstep(0.15, 0.5, pile * 1.2 + 0.4 * (ripple.x - 0.5)) * mix(0.7, 1.0, packed));
+			float packing = rw_noise2(glass / (0.0015 * rw_scale), 15u).x;
+			snowcover = max(snowcover, smoothstep(0.15, 0.5, pile * 1.2 + 0.4 * (ripple.x - 0.5)) * mix(0.7, 1.0, packing));
 		}
 		// untreated glass, weathered and a little dirty: flat drops (a rain repellent coating would give beads above 90 degrees)
 		rw_settle(radians(mix(30.0, 48.0, rw_noise2(glass / (0.005 * rw_scale), 16u).x)));
