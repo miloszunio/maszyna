@@ -10,7 +10,7 @@ const float snow_flake_cell = 0.010; // a dot, a small puff or a drop at most ev
 const float snow_crystals   = 0.35;  // share of the cells with a little dry snow showing a dot or a small puff
 const float snow_drops      = 0.05;  // share of the texels with the water of a melted flake showing a drop (more with more water)
 const float snow_deep       = 2.5;   // mm of snow from which the cover is opaque (no picture behind it)
-const float snow_cover      = 0.25;  // the lumps get opaque from three times this many mm of snow
+const float snow_lump_cover = 0.25;  // the lumps get opaque from three times this many mm of snow
 const float snow_lump_cell  = 0.0225; // a lump at most every this many metres of the glass (its size: up to two of them)
 const vec2  snow_lump_grow  = vec2(0.75, 0.88); // a lump's size as it comes .. on thick snow, of its size (small gaps stay open)
 const float snow_heap_cells = 2.85;  // the heaps the lumps come in, cells of the lumps (bigger: bigger heaps)
@@ -257,7 +257,7 @@ bool snFlakeCell(vec2 p, ivec2 cell, vec2 perUV, float pixelUV, float reach, ino
         return true;
     int tile = min(int(kind * 4.0), 3);                    // the small clump, the dots and the scattered crystals (tiles 0, 1, 6, 7)
     tile += (tile < 2) ? 0 : 4;
-    float white = snWhite(random, smoothstep(0.05, snow_cover * 3.0, q.x));
+    float white = snWhite(random, smoothstep(0.05, snow_lump_cover * 3.0, q.x));
     float alpha = mix(snow_thin, 1.0, white);
     vec3 tone = mix(snTone(q, random), vec3(1.0), white * 0.6);
     snSprite(local, tile, alpha, tone, rot, flip, snLod(pixelUV, size / max(perUV.x, perUV.y)), 1.0 - white, acc);
@@ -296,8 +296,8 @@ bool snLumpCell(vec2 p, ivec2 cell, vec2 perUV, lump_grid grid, float pixelUV, f
     if (false == snLocal(p, centre, size, vec2(1.0), rot, flip, aniso, local))
         return true;
     // fading in over the first snow (no flicker on the edge), opaque when thick; the thick snow bends nothing
-    float deep = smoothstep(snow_cover * 3.0, snow_deep, q.x);
-    float white = snWhite(random, smoothstep(snow_cover, snow_deep, q.x));
+    float deep = smoothstep(snow_lump_cover * 3.0, snow_deep, q.x);
+    float white = snWhite(random, smoothstep(snow_lump_cover, snow_deep, q.x));
     float alpha = smoothstep(needs, needs + 0.04, q.x) * mix(mix(snow_glassy, snow_lump_white, white), 1.0, deep);
     vec3 tone = mix(snTone(q, random), vec3(1.0), white * 0.6);
     snSprite(local, tile, alpha, tone, rot, flip, snLod(pixelUV, size / max(perUV.x, perUV.y)), (1.0 - deep) * (1.0 - white), acc);
