@@ -1,5 +1,5 @@
 // Our own members of editor_mode (ficzery2), included inside the class, in its private part: the field of work of the features
-// (F7), the road profile and the structures under the tracks, the hourglass of the heavy work. Kept apart so the merges of the
+// (F8), the road profile and the structures under the tracks, the hourglass of the heavy work. Kept apart so the merges of the
 // others' work touch editormode.h less. No include guard: it is a part of the class, included once.
 
 	// the outlined area cut out of the terrain with its heights kept, as a separate surface with the chosen material

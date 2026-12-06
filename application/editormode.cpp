@@ -2047,7 +2047,7 @@ void editor_mode::render_terrain_ui()
                 forget_ground_shapes();
             }
         }
-        ImGui::TextDisabled("%s", STR_C("Fields and surfaces cut out to texture them: GeoTools (F7)"));
+        ImGui::TextDisabled("%s", STR_C("Fields and surfaces cut out to texture them: GeoTools (F8)"));
         auto const &grasskinds = m_streamer.grass_kinds();
         ImGui::BeginDisabled(grasskinds.empty());
         if (ImGui::Button(STR_C("Grow grass")))
@@ -5864,7 +5864,7 @@ void editor_mode::render_workspaces()
 	    {STR_C("Catenary"), work_area::catenary, editor_icons::icon::work_catenary, STR_C("The overhead catenary: poles with cantilevers, gantries, the wires of the chains")},
 	    {"GeoTools", work_area::features, editor_icons::icon::work_terrain, STR_C("From the maps of geoportal.gov.pl onto the terrain: fields and parcels, trees, the track bed and slopes, the map to go to")},
 	};
-	char const *const keys[] = {"F2", "F3", "F4", "F5", "F6", "F7"};
+	char const *const keys[] = {"F2", "F3", "F4", "F5", "F6", "F8"};
 	auto const current{current_work_area()};
 	auto const &style{ImGui::GetStyle()};
 	auto *list{ImGui::GetWindowDrawList()};
@@ -6919,7 +6919,7 @@ void editor_mode::render_shortcuts_window()
 	      {"Ctrl+Shift+F11", "Export scenery dump"},
 	      {"F11", "Leave the editor"},
 	      {"F10", "Quit the simulator"}}},
-	    {"Fields of work", {{"F2", "Surroundings"}, {"F3", "Tracks"}, {"F4", "Roads"}, {"F5", "Terrain"}, {"F6", "Catenary"}, {"F7", "GeoTools"}}},
+	    {"Fields of work", {{"F2", "Surroundings"}, {"F3", "Tracks"}, {"F4", "Roads"}, {"F5", "Terrain"}, {"F6", "Catenary"}, {"F8", "GeoTools"}}},
 	    {"Camera",
 	     {{"RMB held, mouse", "Look around"},
 	      {"RMB held, W S A D", "Fly forwards, back, left, right (arrows in the legacy scheme)"},
@@ -7916,7 +7916,8 @@ void editor_mode::on_key(int const Key, int const Scancode, int const Action, in
         case GLFW_KEY_F4: choose_work_area(work_area::roads); break;
         case GLFW_KEY_F5: choose_work_area(work_area::terrain); break;
         case GLFW_KEY_F6: choose_work_area(work_area::catenary); break;
-        case GLFW_KEY_F7: choose_work_area(work_area::features); break;
+        // F7 is kept for the power lines
+        case GLFW_KEY_F8: choose_work_area(work_area::features); break;
         // the edit modes in the order of the toolbar; in the track mode the digits typed as a value were taken already
         case GLFW_KEY_1: handled = ui()->mode() != nodebank_panel::TRACK; if (handled) choose_edit_mode(nodebank_panel::MODIFY); break;
         case GLFW_KEY_2: handled = ui()->mode() != nodebank_panel::TRACK; if (handled) choose_edit_mode(nodebank_panel::ADD); break;

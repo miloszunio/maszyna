@@ -617,7 +617,7 @@ void editor_mode::render_mode_plate()
 	    {STR_C("Roads"), work_area::roads, icon::work_roads, "F4", STR_C("Roads and junctions, level crossings, the points where the traffic comes and goes")},
 	    {STR_C("Terrain"), work_area::terrain, icon::work_terrain, "F5", STR_C("Heightmap terrain: chunks, sculpting, painting, water, orthophoto")},
 	    {STR_C("Catenary"), work_area::catenary, icon::work_catenary, "F6", STR_C("The overhead catenary: poles with cantilevers, gantries, the wires of the chains")},
-	    {"GeoTools", work_area::features, icon::work_terrain, "F7", STR_C("From the maps of geoportal.gov.pl onto the terrain: fields and parcels, trees, the track bed and slopes, the map to go to")},
+	    {"GeoTools", work_area::features, icon::work_terrain, "F8", STR_C("From the maps of geoportal.gov.pl onto the terrain: fields and parcels, trees, the track bed and slopes, the map to go to")},
 	}};
 	auto const s{scale()};
 	auto const dark{EditorSettings.palette() == 3};
@@ -656,7 +656,7 @@ void editor_mode::render_mode_plate()
 	list->AddTriangleFilled(ImVec2(cx - 4.0f * s, middle - 2.0f * s), ImVec2(cx + 4.0f * s, middle - 2.0f * s), ImVec2(cx, middle + 3.0f * s), IM_COL32(255, 255, 255, 210));
 	if (hovered)
 		ImGui::SetTooltip("%s", STR_C("Work modes"));
-	ui::rest_description(std::format("{}\n\n{}", chosen->description, STR_C("A click opens the list of the work modes; F2 to F7 switch to them at once.")), std::format("{}  [{}]", chosen->label, chosen->key),
+	ui::rest_description(std::format("{}\n\n{}", chosen->description, STR_C("A click opens the list of the work modes; F2 to F6 and F8 switch to them at once.")), std::format("{}  [{}]", chosen->label, chosen->key),
 	                     ui_layer::font_bold);
 	if (false == ImGui::BeginPopup("##modes"))
 		return;

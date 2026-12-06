@@ -18300,8 +18300,8 @@ msgstr ". Przy torze (do %.0f m, nazwa zielsko_tor_): %zu"
 msgid "A group of the node bank of 3D trees: the trees by the tracks are planted from it straight away. Empty: from the groups above"
 msgstr "Grupa banku węzłów z drzewami 3D: drzewa przy torze od razu sadzą się z niej. Puste: z grup powyżej"
 
-msgid "Fields and surfaces cut out to texture them: GeoTools (F7)"
-msgstr "Pola i powierzchnie wycięte do teksturowania: GeoTools (F7)"
+msgid "Fields and surfaces cut out to texture them: GeoTools (F8)"
+msgstr "Pola i powierzchnie wycięte do teksturowania: GeoTools (F8)"
 
 msgid "Fields##geotools"
 msgstr "Pola##geotools"
@@ -19635,8 +19635,8 @@ msgstr "LPM na drodze stawia punkt, w którym pojazdy drogowe opuszczają scener
 msgid "LMB on a road puts a pedestrian crossing across it."
 msgstr "LPM na drodze stawia na niej przejście dla pieszych."
 
-msgid "A click opens the list of the work modes; F2 to F7 switch to them at once."
-msgstr "Kliknięcie otwiera listę trybów pracy, a F2–F7 przełączają je od razu."
+msgid "A click opens the list of the work modes; F2 to F6 and F8 switch to them at once."
+msgstr "Kliknięcie otwiera listę trybów pracy, a F2–F6 i F8 przełączają je od razu."
 
 msgid "Undo  [Ctrl+Z]"
 msgstr "Cofnij  [Ctrl+Z]"
