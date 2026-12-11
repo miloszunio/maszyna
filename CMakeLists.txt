@@ -1484,6 +1484,7 @@ if(WITH_TREEGEN)
 	add_executable(eu07_treegen "tools/treegen/treegen.cpp")
 	target_link_libraries(eu07_treegen PRIVATE eu07_trees)
 	set_target_properties(eu07_treegen PROPERTIES FOLDER "tools")
+endif()
 
 # weather-schema.txt next to the simulator: the keys, the defaults, the ranges and the groups of physics.weather.* of this build, for the
 # starter (physics/weatherschema.h). a tool of a few lines writes it out of the very table the game reads the keys with, once the game is
