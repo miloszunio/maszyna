@@ -1658,6 +1658,9 @@ bool editor_mode::update()
         draw_terrain_overlay();
     // the trees of TreeGenX shown, its outline and its brush, whatever the field of work
     draw_treegenx_overlay(ImGui::GetBackgroundDrawList());
+    // the area, the lines of the railway map and the tracks designed from them, while its window is open
+    if (m_rails_open)
+        draw_rails_preview(ImGui::GetBackgroundDrawList());
 
     // --- geoportal orthophoto: streamed around the camera, drawn beneath the other overlays ---
     // chunks of the terrain come from the files and from the model: the imagery lying at guessed heights goes onto them
@@ -1878,6 +1881,7 @@ bool editor_mode::update()
     render_switch_designer();
     render_environment_window();
     render_treegenx_window();
+    render_rails_window();
     if (m_terrain_open)
         render_terrain_chunks_window();
     else
