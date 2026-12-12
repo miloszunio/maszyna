@@ -86,6 +86,8 @@ add_executable(${UNIT_TESTS_NAME}
 	"${CMAKE_SOURCE_DIR}/editor/editorRoadLayout.cpp"
 	# and the safety barriers along the roads
 	"${CMAKE_SOURCE_DIR}/world/RoadBarrier.cpp"
+	# and the cadastral parcels of ULDK read and joined
+	"${CMAKE_SOURCE_DIR}/editor/editorParcel.cpp"
 	${UNIT_TEST_CASES})
 
 # the core library brings the game's build settings along
