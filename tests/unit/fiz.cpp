@@ -43,6 +43,7 @@ constexpr unsigned generator_magnetisation{1 << 26};
 constexpr unsigned generator_iron_loss{1 << 27};
 constexpr unsigned diesel_part_load{1 << 28};
 constexpr unsigned diesel_fill_steps{1 << 29};
+constexpr unsigned alternator_limit{1 << 30}; // startALTERNATORLIMIT
 
 // the issection() calls of LoadFIZ_Parse()
 std::array const sections{
@@ -52,6 +53,7 @@ std::array const sections{
     section{"Wheels", ':'},
     section{"Polach", ':'},
     section{"MainGenerator", ':'},
+    section{"Alternator", ':'},
     section{"TractionMotor", ':'},
     section{"MotorGroups", ':'},
     section{"FieldRegulator", ':'},
@@ -105,6 +107,7 @@ std::array const sections{
     section{"GeneratorIronLoss", ':', generator_iron_loss, "END-GIL"},
     section{"DieselPartLoad", ':', diesel_part_load, "END-DPL"},
     section{"DieselFillSteps", ':', diesel_fill_steps, "END-DFS"},
+    section{"AlternatorLimit", ':', alternator_limit, "END-ALT"},
     section{"WiperList", ':', wipers, "endwl"},
     section{"DimmerList", ':', dimmer, "endDimmerList"},
     section{"LightsList", ':', lights, "endL"},
@@ -142,6 +145,7 @@ std::array const closings{
     closing{"END-GIL", generator_iron_loss},
     closing{"END-DPL", diesel_part_load},
     closing{"END-DFS", diesel_fill_steps},
+    closing{"END-ALT", alternator_limit},
     closing{"endL", lights},
     closing{"endCL", compressors},
 };

@@ -1973,6 +1973,7 @@ class Vehicle
 	double dieselCompressorLoad() const;
 	double dieselCircuitRackSchedule(int position) const;
 	bool dieselCircuitBoostLimited() const;
+	double dieselCircuitRevolutionsShortfall() const;
 	DieselElectricCircuit::Protections dieselCircuitIdleCauses() const;
 	void dieselCircuitMotorSpeeds(std::array<double, MotorGroups::maxMotors> &omega) const;
 	void dieselCircuitGroupsOut(std::array<bool, MotorGroups::maxGroups> &out) const;
@@ -2194,6 +2195,7 @@ class Vehicle
 	void LoadFIZ_Wheels(std::string const &line);
 	void LoadFIZ_Polach(std::string const &line);
 	void LoadFIZ_MainGenerator(std::string const &line);
+	void LoadFIZ_Alternator(std::string const &line);
 	void LoadFIZ_TractionMotor(std::string const &line);
 	void LoadFIZ_MotorGroups(std::string const &line);
 	void LoadFIZ_FieldRegulator(std::string const &line);
@@ -2268,6 +2270,7 @@ class Vehicle
 	bool readLoadSchedule(std::string const &line);
 	bool readCircuitTableRow(std::string const &line);
 	void openCircuitTableSection(std::string const &partLoadLine);
+	bool readAlternatorLimit(std::string const &line);
 	// the rows of WWList or WWListEmergency into DElist, as the motor disconnector is set
 	void PutDEListRows();
 	// after the definition is read: what a diesel-electric's keys give only together

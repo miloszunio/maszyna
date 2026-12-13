@@ -83,6 +83,7 @@ constexpr std::array circuitTables{
     CircuitTableName{"DieselPartLoad:", "END-DPL", CircuitTable::dieselPartLoad},
     CircuitTableName{"DieselFillSteps:", "END-DFS", CircuitTable::dieselFillSteps},
 };
+bool startALTERNATORLIMIT;
 bool startWiperList;
 bool startDimmerList;
 bool startFFEDLIST;
@@ -798,6 +799,29 @@ bool physics::Vehicle::readLoadSchedule(std::string const &line)
 	return true;
 }
 
+// a row of AlternatorLimit: the rectified current [A] and the voltage the alternator gives at it at its full excitation and
+// RatedSpeed [V], from the current of no load on. a row whose current isn't over that of the row before is left out
+bool physics::Vehicle::readAlternatorLimit(std::string const &line)
+{
+	cParser parser(line);
+	if (false == parser.getTokens(2, false))
+	{
+		WriteLog(std::format("Read AlternatorLimit: current and voltage missing in line {}", LISTLINE + 1));
+		return false;
+	}
+	++LISTLINE;
+	RectifiedAlternator::LimitPoint point;
+	parser >> point.current >> point.voltage;
+	auto &limit{dieselCircuit.alternator.config.limit};
+	if (point.current < 0.0 || point.voltage < 0.0 || (false == limit.empty() && point.current <= limit.back().current))
+	{
+		WriteLog(std::format("Read AlternatorLimit: the currents have to rise from 0 on and the voltages can't be under 0, line {} left out", LISTLINE));
+		return false;
+	}
+	limit.emplace_back(point);
+	return true;
+}
+
 // a row of DieselFullLoad: the revolutions [rpm], the net moment of the engine at full fuel with the boost settled, that
 // the air burns without boost and, optionally, the moment of its friction [N m]
 bool physics::Vehicle::readDieselFullLoad(std::string const &line)
@@ -1020,6 +1044,7 @@ bool physics::Vehicle::LoadFIZ_Parse(cParser &fizparser)
 	startFIELDRHEOSTAT = false;
 	startLOADSCHEDULE = false;
 	openCircuitTable = CircuitTable::none;
+	startALTERNATORLIMIT = false;
 	startWiperList = false;
 	startDimmerList = false;
 	startLIGHTSLIST = false;
@@ -1210,6 +1235,12 @@ bool physics::Vehicle::LoadFIZ_TableEnd(std::string const &inputline) const
 		openCircuitTable = CircuitTable::none;
 		return true;
 	}
+	if (issection("END-ALT", inputline))
+	{
+		startBPT = false;
+		startALTERNATORLIMIT = false;
+		return true;
+	}
 	if (issection("endL", inputline))
 	{
 		startBPT = false;
@@ -1237,6 +1268,7 @@ bool physics::Vehicle::loadFizCircuitSection(std::string const &inputline, std::
 	};
 	static constexpr std::array sections{
 	    section{"MainGenerator:", "MainGenerator", &Vehicle::LoadFIZ_MainGenerator},
+	    section{"Alternator:", "Alternator", &Vehicle::LoadFIZ_Alternator},
 	    section{"TractionMotor:", "TractionMotor", &Vehicle::LoadFIZ_TractionMotor},
 	    section{"MotorGroups:", "MotorGroups", &Vehicle::LoadFIZ_MotorGroups},
 	    section{"FieldRegulator:", "FieldRegulator", &Vehicle::LoadFIZ_FieldRegulator},
@@ -1665,6 +1697,14 @@ bool physics::Vehicle::LoadFIZ_TableSection(std::string const &inputline, std::m
 		openCircuitTableSection(table->table == CircuitTable::dieselPartLoad ? inputline : std::string{});
 		return true;
 	}
+	if (issection("AlternatorLimit:", inputline))
+	{
+		startBPT = false;
+		startALTERNATORLIMIT = true;
+		LISTLINE = 0;
+		dieselCircuit.alternator.config.limit.clear();
+		return true;
+	}
 
 	if (issection("WiperList:", inputline))
 	{
@@ -1812,6 +1852,11 @@ void physics::Vehicle::LoadFIZ_TableRow(std::string const &inputline)
 	if (openCircuitTable != CircuitTable::none)
 	{
 		readCircuitTableRow(inputline);
+		return;
+	}
+	if (true == startALTERNATORLIMIT)
+	{
+		readAlternatorLimit(inputline);
 		return;
 	}
 	if (true == startWiperList)

@@ -569,6 +569,13 @@ struct physics::Vehicle::snapshot_members
 		{
 			Entry.set("dieselexciter", snap::numbers_text(dieselexciter_numbers(V)));
 		}
+		if (V.dieselCircuit.IsDefined() && V.dieselCircuit.voltageRelays.IsDefined())
+		{
+			// the relays of the field shunting on the voltage of the generator: the stage, the time since it changed and the
+			// time the voltage has been low
+			auto const relays{V.dieselCircuit.voltageRelays.Save()};
+			Entry.set("fieldvoltagerelays", snap::numbers_text(std::vector{static_cast<double>(relays.stage), relays.sinceChange, relays.lowTime}));
+		}
 	}
 
 	// the protections which made the emergency contactor of the main circuit act, as the bits of a number
@@ -747,6 +754,13 @@ struct physics::Vehicle::snapshot_members
 		if (auto const values{snap::text_numbers(Entry.text("dieselexciter"))}; values.size() == dieselexciter_size && V.dieselCircuit.IsDefined() && V.dieselCircuit.HasExciter())
 		{
 			restore_dieselexciter(V, values);
+		}
+		if (auto const values{snap::text_numbers(Entry.text("fieldvoltagerelays"))}; values.size() == 3 && V.dieselCircuit.voltageRelays.IsDefined())
+		{
+			if (auto const stage{snap::whole_number(values[0], 0, V.dieselCircuit.groups.Stages())}; stage.has_value())
+				V.dieselCircuit.voltageRelays.Restore({*stage, values[1], values[2]});
+			else
+				Entry.refuse("fieldvoltagerelays", "its stage isn't one of the field shunting");
 		}
 	}
 
