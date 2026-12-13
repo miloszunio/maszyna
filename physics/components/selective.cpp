@@ -59,13 +59,6 @@ bool overTemperature(double const Value, double const Limit, double const Margin
 
 void physics::Vehicle::completeSelectiveDefinition()
 {
-	// AuxiliaryCubicPower and CompressorShaftPower are keys of the governor's own needs too (dieselgovernor.h): with
-	// DEExcitation and DEMotors selectiveAuxiliaryPower() counts them, so the governor doesn't count them once more
-	if (selectiveExcitation.config.enabled && tractionCircuit.config.enabled)
-	{
-		dieselGovernor.config.auxiliaryCubicPower = 0.0;
-		dieselGovernor.config.compressorPower = 0.0;
-	}
 	// the relays of ShuntResistanceOn: each stage picks up over 0 and drops out under its pick-up, or it and those after it
 	// have no relays
 	if (shuntResistanceRelay.Enabled())
