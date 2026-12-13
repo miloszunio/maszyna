@@ -105,7 +105,7 @@ class DieselElectricCircuit
 	static constexpr double leastSharedForce{100.0};
 
 	// the circuit is defined: all its parts are there
-	bool IsDefined() const { return (generator.config.enabled || alternator.IsDefined()) \&\& groups.IsDefined() \&\& motor.IsDefined() \&\& (regulator.IsDefined() || excitation.IsDefined()); }
+	bool IsDefined() const { return (generator.config.enabled || alternator.IsDefined()) && groups.IsDefined() && motor.IsDefined() && (regulator.IsDefined() || excitation.IsDefined()); }
 	// the generator is excited by an exciter with its own regulator, not through the rheostat of the field regulator
 	bool HasExciter() const { return excitation.IsDefined(); }
 	// the first position of the controller which closes the line contactors
