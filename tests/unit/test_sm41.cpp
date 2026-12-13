@@ -314,8 +314,8 @@ TEST_CASE("sm41 circuit: a bogie spinning drives a current through the bridge an
 	CHECK(circuit.IsSlipLatched());
 	// the relay holds its resistor in the circuit of the exciter after the slip is over: standing again, the current is
 	// about two thirds of what it was (the book: 1000-1350 A against 2000-2200 A; the physics model 1480 A)
-	for (auto speed = 10.0; speed > 0.0; speed -= 0.25) {
-		run_circuit(circuit, position_7g, 1100.0, motor_speeds(speed), 0.25);
+	for (auto step = 40; step > 0; --step) {
+		run_circuit(circuit, position_7g, 1100.0, motor_speeds(0.25 * step), 0.25);
 	}
 	run_circuit(circuit, position_7g, 1180.0, motor_speeds(0.0), 15.0);
 	MESSAGE("standing on 7g with the resistor of the wheel-slip relay in: ", circuit.Current(), " A, before ", before, " A");
@@ -593,7 +593,8 @@ TEST_CASE("sm41: running up on 7i the field is shunted once, the engine falling 
 	auto leastRpm{2000.0};
 	auto changes{0};
 	auto stage{0};
-	for (auto speed = 15.0; speed <= 80.0; speed += 0.01) {
+	for (auto step = 0; step < 6500; ++step) {
+		auto const speed{15.0 + 0.01 * step};
 		hold_speed(driven, speed, 0.05);
 		auto const &circuit{loco->Circuit()};
 		if (circuit.Stage() != stage) {
@@ -706,10 +707,39 @@ TEST_CASE("sm41: the file without the resistance of the tachogenerator or with a
 		CHECK_FALSE(loco->DieselCircuitInCharge());
 		CHECK(logged(log, "the main circuit needs TachoRes in PileRegulator:"));
 	}
+	SUBCASE("FieldRes") {
+		test::log_capture log;
+		vehicle loco{definition::source(sm41_changed(folder, {{" FieldRes=5.4", ""}})), 0.0, "sm41", 1};
+		CHECK_FALSE(loco->DieselCircuitInCharge());
+		CHECK(logged(log, "the main circuit needs FieldRes in MainGenerator:"));
+	}
+	SUBCASE("EnginePosition") {
+		test::log_capture log;
+		vehicle loco{definition::source(sm41_changed(folder, {{" EnginePosition=6", ""}})), 0.0, "sm41", 1};
+		CHECK_FALSE(loco->DieselCircuitInCharge());
+		CHECK(logged(log, "the main circuit needs EnginePosition in FieldShunting:"));
+	}
 	SUBCASE("a row of ExcitationSteps:") {
 		test::log_capture log;
 		vehicle loco{definition::source(sm41_changed(folder, {{"1 1 8.36 0\n", ""}})), 0.0, "sm41", 1};
 		CHECK_FALSE(loco->DieselCircuitInCharge());
 		CHECK(logged(log, "the main circuit needs a row of ExcitationSteps: and of DieselFillSteps: for each position from 0 to 20"));
 	}
+}
+
+TEST_CASE("sm41: the line contactors close on X only; opened over it, they wait for the controller back on X") {
+	vehicle loco{definition::source(sm41_fiz), 0.0, "sm41", 1};
+	auto const driven{test::driving(loco)};
+	make_ready(driven);
+	notch_up_held(driven, position_1a, 0.0);
+	hold_speed(driven, 0.0, 2.0);
+	REQUIRE(loco->lineContactors.IsClosed());
+	loco->lineContactors.Open();
+	hold_speed(driven, 0.0, 2.0);
+	CHECK_FALSE(loco->lineContactors.IsClosed());
+	CHECK(loco->Circuit().Current() < 50.0);
+	loco->DecMainCtrl(1);
+	REQUIRE(loco->MainCtrlPowerPos() == position_x);
+	hold_speed(driven, 0.0, 1.0);
+	CHECK(loco->lineContactors.IsClosed());
 }
