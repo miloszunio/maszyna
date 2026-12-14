@@ -169,7 +169,19 @@ double contact_ice(settings const &Settings, double const Glaze, double const Ri
 
 double arc_strength(double const Current)
 {
-	return smoothstep(20.0, 600.0, std::abs(Current));
+	return smoothstep(5.0, 400.0, std::abs(Current));
+}
+
+double break_voltage(double const Wire, float const Arc, double const Since)
+{
+	// the drop of an arc a few centimetres long, V, and the time the undervoltage relay takes to drop out, s
+	constexpr double arc_drop{50.0};
+	constexpr double relay_dropout{0.3};
+	if (Wire <= 0.0)
+		return 0.0;
+	if (Arc > 0.f)
+		return std::max(Wire - arc_drop, 0.0);
+	return (Since < relay_dropout ? Wire : 0.0);
 }
 
 double break_rate(settings const &Settings, double const Wireice, double const Plaster, double const Speed, bool const Leading)

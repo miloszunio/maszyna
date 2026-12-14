@@ -117,6 +117,8 @@ class TAnimPant
     // since the contact last held (the contact coming back after it isn't the pantograph coming up to the wire)
     double contact_break{0.0};
     bool contact_broken{false};
+    // seconds since the break of the contact began (weather_physics::break_voltage())
+    double contact_break_since{0.0};
     // the arc a break under a current strikes (physics.weather.arcs): how strong it is now, 0..1, and where, world space (the head of
     // the pantograph at the wire)
     float arc{0.f};
@@ -616,6 +618,7 @@ private:
     bool m_startjoltplayed { false };
     bool m_snowwake { false }; // the sources of the cloud of snow it throws up are put at its ends (gfx.snow.wake)
     double m_snowahead { 0.0 }; // m, the snow lying on the track just before the vehicle, not yet cleared by its axles
+    double m_snowlifted { 0.0 }; // m, the snow it throws up: before it, or beside the track behind a vehicle which cleared it (snow_wake::lifted())
     // which way along its track each axle (Axle0, Axle1) goes: 1 towards the end, -1 towards the start, 0 not known (standing, or
     // just come to the track), from the place on the track it had in the frame before
     struct axle_way {
@@ -684,6 +687,8 @@ public:
     // the snow lying on the track just before the vehicle, m: what the cloud it throws up comes from (vehicle/snowwake.h)
     double snow_ahead() const {
         return m_snowahead; }
+    double snow_lifted() const {
+        return m_snowlifted; }
 private:
     // the friction of the heads of the rails under the vehicle, as the weather (McZapkie/weatherphysics.h) and the wheels gone over
     // them left them; the wheels of a moving vehicle go over them now

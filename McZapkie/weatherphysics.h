@@ -232,9 +232,14 @@ inline double sway_profile(double const Parameter)
 // the ice on a wire as the contact of a pantograph meets it, m: the thickness of each kind (glaze, hard rime, soft rime, wet snow)
 // weighed by how much it breaks the contact (settings::break_*)
 double contact_ice(settings const &Settings, double Glaze, double Rimehard, double Rimesoft, double Wetsnow);
-// how strong the arc struck by a break of the contact is, 0..1, by the current the pantograph carried, A: none on a coast, a full one
-// from some 600 A
+// how strong the arc struck by a break of the contact is, 0..1, by the current the pantograph carried, A: none without a current, half
+// at some 200 A, a full one from some 400 A (the heating of a train alone strikes a weak one)
 double arc_strength(double Current);
+// the voltage a pantograph has while the ice holds its strip off the wire, V: Wire the voltage of the wire there, Arc the arc the break
+// struck (0 none), Since s since the break began. the arc goes on carrying the current, at the drop of its few centimetres; without one
+// the filter of the vehicle keeps the voltage for the time the undervoltage relay takes to drop out, and only a longer break leaves it
+// without, so a short break doesn't open the line breaker
+double break_voltage(double Wire, float Arc, double Since);
 
 // how many times a second the ice on the wire breaks the contact of a pantograph: Wireice the radial thickness of the ice, m, Plaster
 // the snow stuck to the vehicle, 0..1 (on the pantograph, it presses it less), Speed m/s, Leading the first pantograph on the wire

@@ -30,6 +30,7 @@ http://mozilla.org/MPL/2.0/.
 #include <algorithm>
 #include <random>
 #include <cmath>
+#include <format>
 #include <iterator>
 #include <unordered_set>
 #include "utilities/Globals.h"
@@ -44,6 +45,7 @@ http://mozilla.org/MPL/2.0/.
 #include "model/MdlMngr.h"
 #include "model/Model3d.h"
 #include "vehicle/doorwings.h"
+#include "vehicle/snowwake.h"
 #include "rendering/renderer.h"
 #include "application/uitranscripts.h"
 #include "input/messaging.h"
@@ -1642,6 +1644,7 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     Track.snow = 0.0;
     Track.snow_density = 0.0;
     m_snowahead = 0.0;
+    m_snowlifted = 0.0;
     if( false == Global.physics_snow ) { return; }
     auto const moving { std::abs( MoverParameters->V ) > 0.05 };
     for( std::size_t index = 0; index < m_axleways.size(); ++index ) {
@@ -1669,8 +1672,10 @@ void TDynamicObject::snow_on_track( TTrackParam &Track ) {
     if( Track.snow > 0.0 ) {
         Track.snow_density = simulation::Environment.weather().snow().density();
     }
+    // what it throws up: the vehicles behind the first one go over the track it cleared, and still lift the snow beside it
+    m_snowlifted = snow_wake::lifted( m_snowahead, simulation::Environment.weather().snow().depth() );
     // the first time it goes through snow which can fly up: the sources of the cloud under both its ends, at the heads of the rails
-    if( moving && ( false == m_snowwake ) && ( m_snowahead > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
+    if( moving && ( false == m_snowwake ) && ( m_snowlifted > 0.02 ) && Global.gfx_snow_wake && ( Global.gfx_snow > 0 ) ) {
         m_snowwake = true;
         auto const end { std::max( 0.5 * MoverParameters->Dim.L - 1.5, 0.0 ) };
         simulation::Particles.insert_snow_wake( this, { 0.0, 0.05, end } );
@@ -1777,6 +1782,19 @@ void TDynamicObject::weather_on_vehicle( TTrackParam const &Track ) {
     }
 }
 
+namespace {
+
+// the voltage of a pantograph whose contact the ice broke (weather_physics::break_voltage()): Voltage the one it had, Current what it
+// carries, A
+double ice_break_voltage( TAnimPant const &Pantograph, double const Voltage, double const Current ) {
+
+    if( Pantograph.hvPowerWire == nullptr ) { return 0.0; }
+    auto const wire { Pantograph.hvPowerWire->VoltageGet( Voltage, Current ) };
+    return weather_physics::break_voltage( wire, Pantograph.arc, Pantograph.contact_break_since );
+}
+
+} // namespace
+
 bool TDynamicObject::wire_ice_break( TAnimPant &Pantograph, int const Index, int const Activepantographs, double const Current, double const Deltatime ) {
 
     auto const &settings { Global.physics_weather };
@@ -1788,14 +1806,18 @@ bool TDynamicObject::wire_ice_break( TAnimPant &Pantograph, int const Index, int
     }
     if( Pantograph.contact_break > 0.0 ) {
         Pantograph.contact_break -= Deltatime;
-        if( Pantograph.contact_break <= 0.0 ) {
-            Pantograph.arc = 0.f;
-        }
-        else if( Pantograph.arc > 0.f ) {
+        Pantograph.contact_break_since += Deltatime;
+        if( Pantograph.arc > 0.f ) {
             // the arc goes with the pantograph
             Pantograph.arc_position = pantograph_head( Pantograph );
         }
         return true;
+    }
+    if( Pantograph.arc > 0.f ) {
+        // the contact is back: what is left of the arc glows on for a moment, as the eye sees it
+        constexpr double afterglow { 0.15 }; // s, of a full one
+        Pantograph.arc = std::max( 0.f, Pantograph.arc - static_cast<float>( Deltatime / afterglow ) );
+        Pantograph.arc_position = pantograph_head( Pantograph );
     }
     auto const &snow { simulation::Environment.weather().snow() };
     using kind = snow_cover::ice_kind;
@@ -1807,10 +1829,16 @@ bool TDynamicObject::wire_ice_break( TAnimPant &Pantograph, int const Index, int
     auto const rate { weather_physics::break_rate( settings, ice, snow.plaster(), MoverParameters->V, leading ) };
     if( ( rate <= 0.0 ) || ( Random() >= rate * Deltatime ) ) { return false; }
     Pantograph.contact_break = weather_physics::break_length( settings, ice, Random() );
+    Pantograph.contact_break_since = 0.0;
     Pantograph.contact_broken = true;
     ++contact_breaks;
-    // a break under a current strikes an arc
-    Pantograph.arc = ( settings.arcs ? static_cast<float>( weather_physics::arc_strength( Current ) ) : 0.f );
+    // a break under a current strikes an arc (the one still glowing goes into it)
+    auto const arc { settings.arcs ? static_cast<float>( weather_physics::arc_strength( Current ) ) : 0.f };
+    Pantograph.arc = std::max( arc, Pantograph.arc * static_cast<float>( settings.arcs ) );
+    if( contact_breaks == 1 ) {
+        WriteLog( std::format( "Weather: {} lost the contact of a pantograph on the ice on the wire for the first time: {:.1f} mm of it, {:.0f} A, arc {:.2f}",
+            MoverParameters->Name, ice * 1000.0, Current, arc ) );
+    }
     if( Pantograph.arc > 0.f ) {
         Pantograph.arc_position = pantograph_head( Pantograph );
         if( Index < static_cast<int>( m_pantographsounds.size() ) ) {
@@ -4218,8 +4246,11 @@ bool TDynamicObject::Update(double dt, double dt1)
                       && PantDiff < 0.01 ) // tolerancja niedolegania
                 {
                     if( true == icebreak ) {
-                        // no contact while the break lasts
-                        MoverParameters->PantFrontVolt = 0.0;
+                        // the strip off the wire: the arc carries the current, or the filter holds the voltage for a short break
+                        MoverParameters->PantFrontVolt = ice_break_voltage( *p, MoverParameters->PantographVoltage, fPantCurrent );
+                        if( MoverParameters->PantFrontVolt > 0.0 ) {
+                            fCurrent -= fPantCurrent;
+                        }
                     }
                     else if (p->hvPowerWire) {
                         auto const lastvoltage { MoverParameters->PantFrontVolt };
@@ -4271,8 +4302,11 @@ bool TDynamicObject::Update(double dt, double dt1)
                        && PantDiff < 0.01 )
                 {
                     if( true == icebreak ) {
-                        // no contact while the break lasts
-                        MoverParameters->PantRearVolt = 0.0;
+                        // the strip off the wire: the arc carries the current, or the filter holds the voltage for a short break
+                        MoverParameters->PantRearVolt = ice_break_voltage( *p, MoverParameters->PantographVoltage, fPantCurrent );
+                        if( MoverParameters->PantRearVolt > 0.0 ) {
+                            fCurrent -= fPantCurrent;
+                        }
                     }
                     else if (p->hvPowerWire) {
                         auto const lastvoltage { MoverParameters->PantRearVolt };

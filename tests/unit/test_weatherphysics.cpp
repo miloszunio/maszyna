@@ -271,8 +271,19 @@ TEST_CASE("weather physics: the glaze breaks the contact most, the soft rime lea
 	CHECK(weather_physics::break_rate(defaults, soft, 0.0, 25.0, true) < weather_physics::break_rate(defaults, glaze, 0.0, 25.0, true));
 	CHECK(weather_physics::arc_strength(0.0) == 0.0);
 	CHECK(weather_physics::arc_strength(-800.0) == 1.0);
-	CHECK(weather_physics::arc_strength(300.0) > 0.3);
-	CHECK(weather_physics::arc_strength(300.0) < 0.7);
+	CHECK(weather_physics::arc_strength(200.0) > 0.4);
+	CHECK(weather_physics::arc_strength(200.0) < 0.6);
+	CHECK(weather_physics::arc_strength(400.0) == 1.0);
+}
+
+TEST_CASE("weather physics: a break of the contact by the ice keeps the voltage under an arc and for a short break") {
+	// the arc carries the current, at its drop
+	CHECK(weather_physics::break_voltage(3000.0, 0.5f, 0.4) == doctest::Approx(2950.0));
+	// without one the filter holds the voltage while the undervoltage relay drops out, a longer break leaves none
+	CHECK(weather_physics::break_voltage(3000.0, 0.f, 0.1) == doctest::Approx(3000.0));
+	CHECK(weather_physics::break_voltage(3000.0, 0.f, 0.5) == 0.0);
+	// no voltage on the wire, none at the pantograph
+	CHECK(weather_physics::break_voltage(0.0, 1.f, 0.0) == 0.0);
 }
 
 TEST_CASE("live weather: the answer of Open-Meteo read into a weather report") {
