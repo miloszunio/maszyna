@@ -114,11 +114,11 @@ void main()
 	if (opacity <= 0.002)
 		return;
 	vec3 tail = -move * timing.y;
-	// a drop is drawn as a streak up to 3 m long, a flake up to 8 cm: a flake stays a short dash in a storm and past a fast train.
-	// near the camera a flake is shorter still, 3 cm a metre away (a streak there would fill half the view), and a big flake out
-	// of focus is a blot, not a strip
+	// a drop is drawn as a streak up to 3 m long. a flake is drawn at most three times as long as it is wide (6 to 18 mm), and
+	// near the camera shorter still, 3 cm a metre away: drawn as long as its way in the time of a streak, every flake of a storm
+	// was a thin strip the same way, the snow a field of stripes. a big flake out of focus is a blot, not a strip
 	float streak = length(tail);
-	float longest = snow ? min(0.08, 0.03 * length(world)) : 3.0;
+	float longest = snow ? min(min(0.08, 0.03 * length(world)), 3.0 * width) : 3.0;
 	if (snow && (blur == 0.0))
 		longest = min(longest, 2.0 * width);
 	if (streak > longest)
@@ -130,5 +130,9 @@ void main()
 	// near the camera are not dark strips against the lit fog
 	if (snow)
 		color = max(color, fog_color * FLAKE_FOG_LIGHT);
-	particle_emit(world, width, vec4(tail, blur), color * options.z, opacity, uint(timing.w));
+	// a flake carries its number above its blur (blur + 2 * number, 1 to 1024), for the shape the draw gives it near the camera
+	float shape = blur;
+	if (snow)
+		shape += 2.0 * float(1U + (particle_hash(index ^ 0x5BD1E995U) & 1023U));
+	particle_emit(world, width, vec4(tail, shape), color * options.z, opacity, uint(timing.w));
 }

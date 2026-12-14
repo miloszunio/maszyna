@@ -11,7 +11,6 @@ http://mozilla.org/MPL/2.0/.
 #include "model/TreeGenXModels.h"
 
 #include "model/AnimModel.h"
-#include "editor/editorTrackPoints.hpp"
 #include "model/MdlMngr.h"
 #include "scene/scene.h"
 #include "simulation/simulation.h"
@@ -25,9 +24,7 @@ http://mozilla.org/MPL/2.0/.
 #include <chrono>
 #include <filesystem>
 #include <format>
-#include <memory>
 #include <optional>
-#include <unordered_map>
 
 namespace treegenx
 {
@@ -49,49 +46,6 @@ std::size_t turned_next{0};
 std::size_t turned_count{0};
 // the models made so far, which tells follow() that a model it asked for had to be made
 std::size_t made_count{0};
-// the folder of the pool the models of the trees by the tracks are named in (resolve()): their levels of detail change further off
-constexpr std::string_view trackside_folder{"trackside/"};
-// a tree this near a track (metres in the plan from its axis) is one by the tracks
-constexpr double trackside_distance{30.0};
-// the trees of the scenery given the models of the trees by the tracks once it's loaded (follow()), and which of them are
-bool placed{false};
-std::unordered_map<TAnimModel const *, bool> by_tracks;
-std::unique_ptr<track_points> tracks;
-
-bool trackside(TAnimModel const &Instance)
-{
-	if (auto const known{by_tracks.find(&Instance)}; known != by_tracks.end())
-		return known->second;
-	if (tracks == nullptr)
-	{
-		tracks = std::make_unique<track_points>();
-		tracks->gather(1, 5.0);
-	}
-	auto const at{Instance.location()};
-	auto const close_by{(false == tracks->empty()) && (tracks->distance(at.x, at.z, trackside_distance) <= trackside_distance)};
-	by_tracks.emplace(&Instance, close_by);
-	return close_by;
-}
-
-// the folder of a made model or of the trees by the tracks, the part of the name after the folder of the pool and before the variant
-std::string_view folder_of(std::string_view Name)
-{
-	if (Name.starts_with(paths::models))
-		Name.remove_prefix(std::string_view{paths::models}.size());
-	if (false == Name.starts_with(trees::pool_folder))
-		return {};
-	auto const rest{Name.substr(trees::pool_folder.size())};
-	auto const slash{rest.find('/')};
-	return slash == std::string_view::npos ? std::string_view{} : rest.substr(0, slash + 1);
-}
-
-// whether a name of a tree of the pool is one of a tree by the tracks: named in the folder of those or made in it
-bool trackside_name(std::string_view const Name)
-{
-	auto const folder{folder_of(Name)};
-	return (folder == trackside_folder) || folder.ends_with("_t/");
-}
-
 // the day of the year the scenery starts on. the clock of the simulation is set only once the scenery is loaded, so till then it's
 // worked out as it will be: the day the scenery sets, or the date it starts at
 int starting_day()
@@ -143,8 +97,7 @@ std::string variant_of(std::string_view Name)
 	if (auto const slash{rest.find('/')}; slash != std::string_view::npos)
 	{
 		auto const folder{rest.substr(0, slash)};
-		auto const made{(std::string{folder} + '/' == trackside_folder) ||
-		                std::ranges::any_of(std::array{trees::season::spring, trees::season::summer, trees::season::autumn, trees::season::winter},
+		auto const made{std::ranges::any_of(std::array{trees::season::spring, trees::season::summer, trees::season::autumn, trees::season::winter},
 		                                    [&folder](trees::season const Season) { return folder.starts_with(std::string{trees::season_name(Season)} + '_'); })};
 		if (false == made)
 			return {};
@@ -171,14 +124,6 @@ void follow_day(int const Yearday)
 
 void follow()
 {
-	if ((false == placed) && simulation::is_ready && (simulation::Region != nullptr))
-	{
-		// once the scenery is there, the trees by the tracks get their models, as the trees turn to another time of the year
-		placed = true;
-		turning = true;
-		turned_next = 0;
-		turned_count = 0;
-	}
 	if ((false == turning) || (simulation::Region == nullptr))
 		return;
 	// the trees of the scenery get the models of the new time of the year, as many a frame as fit in the time given to them, and of the
@@ -204,7 +149,7 @@ void follow()
 			continue;
 		}
 		auto const made{made_count};
-		auto *model{TModelsManager::GetModel(trackside(*instance) ? std::string{trees::pool_folder} + std::string{trackside_folder} + variant.substr(trees::pool_folder.size()) : variant)};
+		auto *model{TModelsManager::GetModel(variant)};
 		++turned_next;
 		if ((model != nullptr) && (model != instance->Model()))
 		{
@@ -217,9 +162,7 @@ void follow()
 			return;
 	}
 	turning = false;
-	WriteLog(std::format("TreeGenX: {} trees of the scenery given the models of the {}, {} of them by the tracks", turned_count, season_name(),
-	                     std::ranges::count_if(by_tracks, [](auto const &Tree) { return Tree.second; })),
-	         logtype::model);
+	WriteLog(std::format("TreeGenX: {} trees of the scenery given the models of the {}", turned_count, season_name()), logtype::model);
 }
 
 std::string resolve(std::string const &Name)
@@ -232,8 +175,7 @@ std::string resolve(std::string const &Name)
 		return Name;
 	auto const time{season()};
 	made_for = time;
-	auto const by_track{trackside_name(Name)};
-	auto const made{trees::made_folder(time, share(), by_track) + variant->name()};
+	auto const made{trees::made_folder(time, share()) + variant->name()};
 	auto const path{std::string{paths::models} + made};
 	if (on_disk(path))
 	{
@@ -247,7 +189,7 @@ std::string resolve(std::string const &Name)
 	}
 	auto const start{std::chrono::steady_clock::now()};
 	std::string error;
-	if (false == trees::write_variant(*variant, time, share(), profiles_folder, path + ".t3d", error, by_track))
+	if (false == trees::write_variant(*variant, time, share(), profiles_folder, path + ".t3d", error))
 	{
 		ErrorLog(std::format("TreeGenX: the model of {} can't be made: {}", variant->name(), error), logtype::model);
 		return Name;

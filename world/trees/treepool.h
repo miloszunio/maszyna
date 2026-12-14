@@ -28,7 +28,7 @@ namespace trees
 // the folder of the models of the pool among the models of the game, as the sceneries name them
 inline constexpr std::string_view pool_folder{"treegenx/"};
 // raised with every change to what the generator makes: the models made before are then made again, in a folder of their own
-inline constexpr int generator_version{4};
+inline constexpr int generator_version{13};
 
 struct pool_settings
 {
@@ -36,6 +36,11 @@ struct pool_settings
 	float step{0.3f}; // the classes of height: each this much taller than the one before (0.3: 2, 3, 3, 4, 6, 7 ... 37 m)
 	float share{0.4f}; // of the leaves of the full tree: thousands of trees in a scenery carry fewer, larger leaves
 };
+
+// whether the model of the file (as the model manager names it: models/treegenx/summer_40/dab_szypulkowy_h14_o_v2, or as a scenery
+// does: treegenx/...) is a tree the generator made. such a model, and no other, sways in the wind (gl::model_ubs::swaying,
+// tree_sway.glsl)
+bool is_tree_model(std::string_view Filename);
 
 // a variant of the pool
 struct variant
@@ -77,13 +82,11 @@ season season_of(int YearDay);
 std::string_view season_name(season Season);
 
 // the models of the variants made for a time of the year and a share of the leaves: treegenx/summer_40_g2/
-std::string made_folder(season Season, float Share, bool Trackside = false);
+std::string made_folder(season Season, float Share);
 
 // the variant grown and written as a text model, the levels of detail drawn up to their distances. returns: false with Error set
 // for a species unknown (Profiles: a folder of profiles of species tried first, before those the game knows)
-bool write_variant(variant const &Variant, season Season, float Share, std::string_view Profiles, std::string const &Path, std::string &Error, bool Trackside = false);
-// how many times further the levels of detail of a tree by the tracks change: what the driver passes close by keeps its detail
-inline constexpr float trackside_reach{3.f};
+bool write_variant(variant const &Variant, season Season, float Share, std::string_view Profiles, std::string const &Path, std::string &Error);
 
 // the profile of a species: from the folder of profiles if it's there, else one the game knows
 std::optional<species> species_named(std::string_view Id, std::string_view Profiles);

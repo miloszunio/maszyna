@@ -11,6 +11,7 @@ http://mozilla.org/MPL/2.0/.
 #include "world/trees/treetexture.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -59,6 +60,22 @@ glm::ivec3 twig_colour(species const &Species)
 	return mix(Species.bark, glm::ivec3{78, 70, 62}, 0.6f);
 }
 
+// the leaves are drawn in three shades, deep in the crown to its outside: the light the other leaves leave them
+constexpr int leaf_shades{3};
+
+int shade_of(float const Shade)
+{
+	if (Shade < 0.45f)
+		return 0;
+	return Shade < 0.72f ? 1 : 2;
+}
+
+glm::ivec3 darker(glm::ivec3 const &Colour, int const Shade)
+{
+	constexpr std::array light{0.75f, 0.88f, 1.f};
+	return glm::ivec3{glm::vec3{Colour} * light[static_cast<std::size_t>(std::clamp(Shade, 0, leaf_shades - 1))] + 0.5f};
+}
+
 struct submodel
 {
 	std::string name;
@@ -66,7 +83,22 @@ struct submodel
 	float closest{0.f};
 	float farthest{0.f};
 	std::string map{"none"};
+	// the wind (shaders tree_sway.glsl): the height of the tree, m, and the stiffness of its species
+	float height{0.f};
+	float stiffness{1.f};
 };
+
+// how a vertex goes in the wind, the userdata of the model the vertex shaders sway it by (tree_sway.glsl): x m it goes along a wind
+// of 10 m/s, the crown bending the more the higher it is; y m its leaves and twigs flutter; z the phase of the flutter, 0..1; w 2,
+// a vertex of a tree (a model without userdata reads the default of the attribute, w 1, and stays still)
+glm::vec4 sway_of(vertex const &Vertex, submodel const &Model)
+{
+	auto const stiff{std::max(Model.stiffness, 0.2f)};
+	auto const up{std::clamp(Vertex.position.y / std::max(Model.height, 1.f), 0.f, 1.f)};
+	auto const bend{0.012f * Model.height * up * up / stiff};
+	auto const flutter{0.05f * std::clamp(Vertex.flex, 0.f, 1.f) / stiff};
+	return {bend, flutter, Vertex.phase, 2.f};
+}
 
 // the triangles of a part the filter keeps, as a submodel; nothing is written when none is kept
 void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part, std::function<bool(vertex const &)> const &Keep)
@@ -99,7 +131,9 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 		for (std::uint32_t index = 0; index < count; ++index)
 		{
 			auto back{vertices[index]};
-			back.normal = -back.normal;
+			// foliage lit as a body keeps its normal out of the crown on the back as well; anything else faces the other way
+			if (false == Part.lit_as_crown)
+				back.normal = -back.normal;
 			back.position -= vertices[index].normal * 0.0005f;
 			vertices.push_back(back);
 		}
@@ -111,6 +145,7 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 	Out << std::format("Parent: none\nType: Mesh\nName: {}\nAnim: false\nAmbient: {} {} {}\nDiffuse: {} {} {}\n", Model.name, colour.r, colour.g, colour.b, colour.r, colour.g, colour.b)
 	    << "Specular: 0 0 0\nSelfIllum: false\nWire: false\nWireSize: 1\nOpacity: 1\n" << std::format("Map: {}\n", Model.map)
 	    << std::format("MaxDistance: {}\nMinDistance: {}\n", Model.farthest, Model.closest) << "Transform:\n 1 0 0 0\n 0 1 0 0\n 0 0 1 0\n 0 0 0 1\n\n"
+	    << "UserData: true\n"
 	    << "NumIndices: " << indices.size() << "\n";
 	for (std::size_t index = 0; index < indices.size(); index += 3)
 		Out << std::format("{} {} {}\n", indices[index], indices[index + 1], indices[index + 2]);
@@ -123,6 +158,11 @@ void write_part(std::ostream &Out, submodel const &Model, mesh_part const &Part,
 		Out << compact(position.x, 3) << ' ' << compact(position.y, 3) << ' ' << compact(position.z, 3) << ' ' << compact(normal.x, 2) << ' ' << compact(normal.y, 2) << ' ' << compact(normal.z, 2)
 		    << ' ' << compact(point.uv.x, 3) << ' ' << compact(point.uv.y, 3) << ' ' << compact(tangent.x, 2) << ' ' << compact(tangent.y, 2) << ' ' << compact(tangent.z, 2) << ' '
 		    << compact(point.tangent.w, 0) << '\n';
+	}
+	for (auto const &point : vertices)
+	{
+		auto const sway{sway_of(point, Model)};
+		Out << compact(sway.x, 3) << ' ' << compact(sway.y, 3) << ' ' << compact(sway.z, 2) << ' ' << compact(sway.w, 0) << '\n';
 	}
 	Out << "\n";
 }
@@ -171,12 +211,19 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 {
 	Out << std::format("// {} ({}), made by the tree generator of MaSzyna\n\n", Species.name, Species.id);
 	auto const look{look_of(Species, Settings.time)};
+	// the height of the tree, for its sway in the wind: the highest point of its nearest level
+	float height{0.f};
+	if (false == Levels.empty())
+		for (auto const &part : Levels.front().parts)
+			for (auto const &point : part.vertices)
+				height = std::max(height, point.position.y);
 	for (auto const &level : Levels)
 	{
 		auto const index{static_cast<std::size_t>(std::max(0, level.level))};
 		auto const closest{index == 0 || index > Settings.distances.size() ? 0.f : Settings.distances[index - 1]};
 		auto const farthest{index < Settings.distances.size() ? Settings.distances[index] : 3000.f};
-		auto const named{[&level, closest, farthest](std::string_view const Name, glm::ivec3 const &Colour) { return submodel{std::format("lod{}_{}", level.level, Name), Colour, closest, farthest}; }};
+		auto const named{[&level, closest, farthest, height, &Species](std::string_view const Name, glm::ivec3 const &Colour)
+		                 { return submodel{std::format("lod{}_{}", level.level, Name), Colour, closest, farthest, "none", height, Species.stiffness}; }};
 		// a part with its texture, where the model is textured
 		auto const mapped{[&Species, &Settings, &named](std::string_view const Name, glm::ivec3 const &Colour, std::string_view const Texture)
 		                  {
@@ -193,15 +240,17 @@ void write_t3d(std::ostream &Out, std::vector<tree_mesh> const &Levels, species 
 		}
 		if (auto const *leaves{level.find(part::leaves)}; leaves != nullptr && look.leaves > 0.f)
 		{
-			// three shades, by the rank of the leaves still on
-			for (int shade = 0; shade < 3; ++shade)
-			{
-				auto const low{look.leaves * static_cast<float>(shade) / 3.f};
-				auto const high{look.leaves * static_cast<float>(shade + 1) / 3.f};
-				write_part(Out, mapped(std::format("leaves{}", shade), mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f), std::format("leaves{}", shade)), *leaves,
-				           [low, high](vertex const &Vertex) { return Vertex.rank >= low && Vertex.rank < high; });
-			}
+			// three shades, by how deep in the crown the leaves are, of those the time of the year leaves on (by their rank); the
+				// colours of the season are in the texture
+				auto const leaves_on{look.leaves};
+				for (int shade = 0; shade < leaf_shades; ++shade)
+				{
+					write_part(Out, mapped(std::format("leaves{}", shade), darker(mix(look.first, look.last, 0.5f), shade), std::format("leaves{}", shade)), *leaves,
+					           [shade, leaves_on](vertex const &Vertex) { return Vertex.rank < leaves_on && shade_of(Vertex.shade) == shade; });
+				}
 		}
+		if (auto const *twigs{level.find(part::twigs)})
+			write_part(Out, mapped("twigs", twig_colour(Species), "twig"), *twigs, [](vertex const &) { return true; });
 		if (auto const *flowers{level.find(part::flowers)}; flowers != nullptr && look.flowers)
 			write_part(Out, named("flowers", Species.flower), *flowers, [](vertex const &) { return true; });
 		if (auto const *fruits{level.find(part::fruits)}; fruits != nullptr && look.fruits)
@@ -217,12 +266,12 @@ bool write_textures(species const &Species, season const Season, std::string con
 		return false;
 	if (missing("twig") && false == write("twig", bark_image(Species, twig_colour(Species), true)))
 		return false;
-	// the leaves in the three shades of the time of the year, as write_t3d() gives them
+	// the leaves in the colours of the time of the year, in the three shades of the depth in the crown write_t3d() gives them
 	auto const look{look_of(Species, Season)};
-	for (int shade = 0; shade < 3; ++shade)
+	for (int shade = 0; shade < leaf_shades; ++shade)
 	{
 		auto const part{std::format("leaves{}", shade)};
-		if (missing(part) && false == write(part, leaf_image(Species, mix(look.first, look.last, (static_cast<float>(shade) + 0.5f) / 3.f))))
+		if (missing(part) && false == write(part, leaf_atlas(Species, darker(look.first, shade), darker(look.last, shade))))
 			return false;
 	}
 	return true;
