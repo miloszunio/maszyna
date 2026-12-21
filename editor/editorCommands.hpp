@@ -230,6 +230,7 @@ enum class command : std::uint16_t
 	// the power lines
 	power_pole,
 	power_wire,
+	power_row,
 	count
 };
 

@@ -21,6 +21,7 @@ http://mozilla.org/MPL/2.0/.
 #include "application/editormode.h"
 #include "world/powerline_line.h"
 #include "world/powerline_poleentry.h"
+#include "world/powerline_row.h"
 
 #include <optional>
 #include <sstream>
@@ -52,7 +53,8 @@ struct power_editor
 	{
 		select,
 		pole,
-		wire
+		wire,
+		row // poles evenly along a road or a line drawn
 	};
 	// a change of a pole or a line, as it was before: taken back with the others of its group
 	struct change
@@ -83,7 +85,29 @@ struct power_editor
 		float most_lean{1.0f}; // degrees, the most it's off
 	};
 
+	// the row of poles, as the tool options set it, and the points of it clicked so far
+	struct row_choice
+	{
+		bool by_road{true}; // along the edge of a road; otherwise along a line drawn
+		bool left{false}; // the poles are on the left of the line drawn
+		float spacing{25.0f}; // m
+		float offset{0.7f}; // m, past the kerb: what WR-D-72-1 recommends on a street
+		float start{0.0f}; // m
+		bool taken{false}; // the tool was taken: the pole of the options is chosen by hand from then on
+		std::vector<glm::dvec3> points;
+		std::vector<powerline::RoadPoint> road; // the road the first of them is by, followed both ways
+	};
+	// the row as a click at the cursor would lay it
+	struct row_plan
+	{
+		std::vector<glm::dvec3> line;
+		std::vector<powerline::RowPlace> places;
+		std::optional<double> from_roadway; // m from the roadway to the poles, by a road
+		double least{0.0}; // m, the least it should be
+	};
+
 	page m_page{page::low};
+	row_choice m_row;
 	tool m_tool{tool::pole};
 	pole_choice m_choice;
 	bool m_carry{true}; // the pole tool hangs the conductor on from the pole put down before
@@ -172,6 +196,7 @@ struct power_editor
 	//   powerselect <x> <y> <z>   the pole nearest to the point selected
 	//   powerlean <x> <z>         the selected pole leant so
 	//   powerlamp add <arm> <luminaire> | turn <lamp> <deg> | remove <lamp> | aim <lamp>   (lamps from 1)
+	//   powerrow road|line <spacing> <offset> <x> <z> <x> <z>...   a row of the poles of the options through the points
 	//   powerdump                 the entry of the selected pole in the log
 	// false when the command isn't one of them
 	bool selftest(std::string const &Command, std::istringstream &Words);
@@ -241,6 +266,17 @@ struct power_editor
 	void render_pole_options();
 	void render_assembly_use() const;
 	void render_wire_options();
+	// the row of poles (application/editormodepowerrow.cpp)
+	row_plan planned_row(glm::dvec3 const &Cursor) const;
+	void drop_row();
+	void row_click(glm::dvec3 const &Point);
+	bool finish_row(); // false: no line drawn to put the poles along
+	void lay_row(row_plan const &Plan);
+	static std::string near_roadway(row_plan const &Plan); // what's told of a row nearer to the roadway than it should be
+	void draw_row(ImDrawList *Drawlist, screen_projection const &Projection, float Scale) const;
+	void render_row_options();
+	void choose_row_pole();
+	void selftest_row(std::istringstream &Words);
 	void render_pole_selection(powerpole_node &Pole);
 	void render_lean(powerpole_node &Pole);
 	void render_lamps(powerpole_node &Pole);

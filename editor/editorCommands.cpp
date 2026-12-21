@@ -162,6 +162,7 @@ constexpr std::array<entry, static_cast<std::size_t>(command::count)> table{{
     // the power lines
     {command::power_pole, STRN("Pole"), STRN("LMB on the ground puts a pole of the low voltage line chosen in the tool options there; with the conductor carried on, the line runs on to it from the pole put down before."), icon::power_pole, cs('S'), power, group::power_tools},
     {command::power_wire, STRN("Conductor"), STRN("The poles clicked one after another with LMB get the conductor chosen in the tool options hung between them; Enter or Esc ends the line."), icon::power_wire, cs('P'), power, group::power_tools},
+    {command::power_row, STRN("Row of poles"), STRN("Poles of the kind chosen in the tool options put down evenly along the edge of a road, outside its pavement, between two clicks with LMB, or along a line drawn over the ground, such as a fence; the spacing in m."), icon::power_row, cs('L'), power, group::power_tools},
 }};
 
 // the table is in the order of the commands, so a command is found by its number

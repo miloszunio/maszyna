@@ -1154,6 +1154,14 @@ def power_wire(d):
     circle(d, 54, 14, 5)
 
 
+def power_row(d):
+    # three lamps evenly along the edge of a road, going away: each smaller than the one before
+    for x, foot, height in ((10, 54, 44), (32, 44, 31), (48, 37, 21)):
+        width = W - 6 if height > 40 else W - 9
+        line(d, [(x, foot), (x, foot - height), (x + height * 0.27, foot - height)], width)
+    line(d, [(4, 62), (60, 36)], W - 9)
+
+
 def save_version(d):
     # the floppy disk with a clock: a save with its time stamp, a version in the changelog
     poly(d, [(4, 4), (36, 4), (44, 12), (44, 30), (30, 30), (30, 44), (4, 44)], outline=True, width=W - 8)
@@ -1180,7 +1188,7 @@ COMMAND_ICONS = [help, log, quit, leave_editor, minimap, export_dump, debug_mode
                  find_track, tape_measure, throw_switch, split, take_properties, paste_properties, ride_way, no_gizmo,
                  chain_continue, cantilever_swap, span_step, road_profile, road_split,
                  track_presets, terrain_paint, terrain_level, terrain_water, terrain_fill, terrain_fields, terrain_restore, wireframe,
-                 work_power, power_low, power_medium, power_high, power_pole, power_wire, save_version, repository]
+                 work_power, power_low, power_medium, power_high, power_pole, power_wire, power_row, save_version, repository]
 ICONS += COMMAND_ICONS
 
 

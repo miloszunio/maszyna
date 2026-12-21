@@ -25263,6 +25263,75 @@ msgstr "Żelbetowy (ZN)"
 msgid "Concrete lighting (EOP)"
 msgstr "Oświetleniowy betonowy (EOP)"
 
+msgid "Row of poles"
+msgstr "Rząd słupów"
+
+msgid "Poles of the kind chosen in the tool options put down evenly along the edge of a road, outside its pavement, between two clicks with LMB, or along a line drawn over the ground, such as a fence; the spacing in m."
+msgstr "Słupy wybrane w opcjach narzędzia stawiane równo wzdłuż krawędzi drogi, za jej chodnikiem, między dwoma kliknięciami LPM, albo wzdłuż linii narysowanej na terenie, np. parkanu; odstęp w m."
+
+msgid "LMB on a road where the row starts and where it ends puts poles down along its edge"
+msgstr "LPM na drodze w miejscu początku i końca rzędu stawia słupy wzdłuż jej krawędzi"
+
+msgid "nN: the row of poles"
+msgstr "nN: rząd słupów"
+
+msgid "Along a road##powerrowroad"
+msgstr "Wzdłuż drogi##powerrowroad"
+
+msgid "The row follows the edge of a road, outside its shoulder or pavement: LMB where it starts, on the side of the road the poles stand on, and LMB where it ends. Otherwise LMB draws the line, such as a fence, and Enter puts the poles down"
+msgstr "Rząd idzie wzdłuż krawędzi drogi, za poboczem lub chodnikiem: LPM na początku, po tej stronie drogi, po której mają stać słupy, i LPM na końcu. W przeciwnym razie LPM rysuje linię, np. wzdłuż parkanu, a Enter stawia słupy"
+
+msgid "Spacing (m)##powerrowspacing"
+msgstr "Odstęp (m)##powerrowspacing"
+
+msgid "How far apart the poles are, along the row"
+msgstr "Odległość między słupami, mierzona wzdłuż rzędu"
+
+msgid "Offset (m)##powerrowoffset"
+msgstr "Odsunięcie (m)##powerrowoffset"
+
+msgid "How far the poles stand from the line, or from the outer edge of the road with its shoulder or pavement"
+msgstr "Odległość słupów od linii albo od zewnętrznej krawędzi drogi z poboczem lub chodnikiem"
+
+msgid "First pole (m)##powerrowstart"
+msgstr "Pierwszy słup (m)##powerrowstart"
+
+msgid "How far from the start of the row the first pole stands"
+msgstr "Odległość pierwszego słupa od początku rzędu"
+
+msgid "On the left##powerrowleft"
+msgstr "Po lewej##powerrowleft"
+
+msgid "The poles stand on the left of the line, looking the way it's drawn; otherwise on its right. Their arms reach out over the line"
+msgstr "Słupy stoją po lewej stronie linii, patrząc w kierunku rysowania; w przeciwnym razie po prawej. Wysięgniki sięgają nad linię"
+
+msgid "The line of the row: LMB adds a point, Enter puts the poles down, Esc drops the line"
+msgstr "Linia rzędu: LPM dodaje punkt, Enter stawia słupy, Esc porzuca linię"
+
+msgid "Click a road: the poles stand along its edge, on the side clicked. For a fence or a path without a road turn \"Along a road\" off"
+msgstr "Kliknij drogę: słupy staną wzdłuż jej krawędzi, po klikniętej stronie. Dla parkanu albo ścieżki bez drogi wyłącz „Wzdłuż drogi”"
+
+msgid "The row starts here: click the same road where it ends"
+msgstr "Rząd zaczyna się tutaj: kliknij tę samą drogę w miejscu końca"
+
+msgid "This is another road, or past a junction: click the road the row starts by"
+msgstr "To inna droga albo miejsce za skrzyżowaniem: kliknij drogę, przy której rząd się zaczyna"
+
+msgid "The row is shorter than its start: nothing to put down"
+msgstr "Rząd jest krótszy niż odległość pierwszego słupa: nie ma czego postawić"
+
+msgid "The row would have more than %d poles: a wider spacing or a shorter row is needed"
+msgstr "Rząd miałby ponad %d słupów: potrzebny większy odstęp albo krótszy rząd"
+
+msgid "Row of %d poles put down, %.1f m apart; Ctrl+Z takes the whole row back"
+msgstr "Postawiono rząd słupów: %d, co %.1f m; Ctrl+Z cofa cały rząd"
+
+msgid "The poles stand %.2f m from the roadway, at least %.1f m is needed there (WR-D-72-1)"
+msgstr "Słupy stoją %.2f m od jezdni, a trzeba tam co najmniej %.1f m (WR-D-72-1)"
+
+msgid "The row is dropped. Esc once more: the select tool"
+msgstr "Rząd porzucony. Jeszcze raz Esc: narzędzie wyboru"
+
 msgid "Several ZN poles"
 msgstr "Z kilku żerdzi ŻN"
 

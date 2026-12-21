@@ -94,6 +94,7 @@ TEST_CASE("editor commands: a key finds its command only where it works") {
 	CHECK(find({keys::letter('C'), held::ctrl_shift}, catenary)->id == command::catenary_continue);
 	CHECK(find({keys::letter('P'), held::ctrl_shift}, power)->id == command::power_wire);
 	CHECK(find({keys::letter('S'), held::ctrl_shift}, power)->id == command::power_pole);
+	CHECK(find({keys::letter('L'), held::ctrl_shift}, power)->id == command::power_row);
 	CHECK(find(of(command::power_pole).key, tracks)->id == command::tracks_speed);
 	// a ride going on adds its keys to the field of work
 	CHECK(find(of(command::ride_way).key, tracks) == nullptr);

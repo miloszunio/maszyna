@@ -405,6 +405,7 @@ void power_editor::end_run()
 	m_run_poles.clear();
 	m_run.clear();
 	m_run_placed.clear();
+	drop_row();
 }
 
 void power_editor::leave()
@@ -1053,6 +1054,9 @@ void power_editor::click()
 		}
 		place_pole(e.cursor_terrain(std::as_const(e).cursor_ground().y));
 		return;
+	case tool::row:
+		row_click(std::as_const(e).cursor_ground());
+		return;
 	}
 }
 
@@ -1081,6 +1085,14 @@ bool power_editor::on_key(int const Key, int const Action, int const Mods)
 		status(STR("The line ends; the next pole starts a new one. Esc once more: the select tool"));
 		return true;
 	}
+	if (Key == GLFW_KEY_ENTER && m_tool == tool::row)
+		return finish_row();
+	if (Key == GLFW_KEY_ESCAPE && false == m_row.points.empty())
+	{
+		drop_row();
+		status(STR("The row is dropped. Esc once more: the select tool"));
+		return true;
+	}
 	// with no line going on, Esc puts the pole or the conductor away: the select tool picks the poles and the lines
 	if (Key == GLFW_KEY_ESCAPE && m_tool != tool::select)
 	{
@@ -1094,7 +1106,7 @@ bool power_editor::on_key(int const Key, int const Action, int const Mods)
 bool power_editor::command(editor_commands::command const Id)
 {
 	using enum editor_commands::command;
-	if (Id != power_pole && Id != power_wire)
+	if (Id != power_pole && Id != power_wire && Id != power_row)
 		return false;
 	// from a menu, elsewhere: the power lines become the field of work
 	if (false == e.m_power_open)
@@ -1108,6 +1120,10 @@ bool power_editor::command(editor_commands::command const Id)
 	case power_wire:
 		choose_page(page::low);
 		choose_tool(m_tool == tool::wire ? tool::select : tool::wire);
+		return true;
+	case power_row:
+		choose_page(page::low);
+		choose_tool(m_tool == tool::row ? tool::select : tool::row);
 		return true;
 	default:
 		return false;
@@ -1126,6 +1142,8 @@ void power_editor::choose_tool(tool const Tool)
 	if (Tool != m_tool)
 		end_run();
 	m_tool = Tool;
+	if (Tool == tool::row)
+		choose_row_pole();
 }
 
 void power_editor::select(powerpole_node *Pole, powerline_node *Line)
@@ -1469,6 +1487,11 @@ void power_editor::draw_at_cursor(ImDrawList *Drawlist, screen_projection const 
 	}
 	if (m_tool == tool::select)
 		return;
+	if (m_tool == tool::row)
+	{
+		draw_row(Drawlist, Projection, Scale);
+		return;
+	}
 	// where the next pole goes, and the span to it from the end of the run
 	auto const cursor{m_hover_pole != nullptr ? m_hover_pole->Definition().position : std::as_const(e).cursor_ground()};
 	if (false == m_run_poles.empty() && (m_tool == tool::wire || m_carry))
@@ -1528,6 +1551,10 @@ void power_editor::render_low_page()
 	case tool::wire:
 		render_wire_options();
 		ImGui::TextWrapped("%s", STR_C("LMB on the poles one after another hangs the conductor between them; Enter or Esc ends the line, Esc once more takes the select tool; Del deletes the pole under the cursor."));
+		return;
+	case tool::row:
+		render_row_options();
+		render_pole_options();
 		return;
 	}
 }
@@ -1614,10 +1641,14 @@ void power_editor::render_pole_options()
 			ImGui::Checkbox("##powerside", &m_choice.other_side);
 			item_tooltip("The arm reaches out to the other side of the line");
 		}
-		field_row("Along the line##poweryawfollow");
-		ImGui::Checkbox("##poweryawfollow", &m_choice.yaw_follows);
-		item_tooltip("The pole is turned along the line, between the pole before it and the one after it; otherwise by the turn below");
-		if (false == m_choice.yaw_follows)
+		// the poles of a row are turned to its line
+		if (m_tool != tool::row)
+		{
+			field_row("Along the line##poweryawfollow");
+			ImGui::Checkbox("##poweryawfollow", &m_choice.yaw_follows);
+			item_tooltip("The pole is turned along the line, between the pole before it and the one after it; otherwise by the turn below");
+		}
+		if (m_tool != tool::row && false == m_choice.yaw_follows)
 		{
 			field_row("Turn (deg)##poweryaw");
 			ImGui::DragFloat("##poweryaw", &m_choice.yaw, 1.0f, -180.0f, 180.0f, "%.0f");
@@ -1646,6 +1677,8 @@ void power_editor::render_pole_options()
 		ImGui::TextWrapped("%s", m_problem.c_str());
 		ImGui::PopStyleColor();
 	}
+	if (m_tool == tool::row)
+		return;
 	ImGui::Checkbox(STR_C("Carry the conductor on"), &m_carry);
 	item_tooltip("Each pole put down gets the conductor hung from the pole before it; LMB on an existing pole runs the line on to it. Enter or Esc ends the line, Esc once more takes the select tool; Del deletes the pole under the cursor, or the last one put down");
 }
@@ -1942,6 +1975,11 @@ bool power_editor::selftest(std::string const &Command, std::istringstream &Word
 		selftest_choose(Words);
 		return true;
 	}
+	if (Command == "powerrow")
+	{
+		selftest_row(Words);
+		return true;
+	}
 	if (selftest_choice(Command, Words) || selftest_state(Command))
 		return true;
 	if (Command != "powerlean" && Command != "powerlamp")
@@ -1997,6 +2035,8 @@ bool power_editor::selftest_choice(std::string_view const Command, std::istrings
 			chosen = tool::pole;
 		else if (name == "wire")
 			chosen = tool::wire;
+		else if (name == "row")
+			chosen = tool::row;
 		choose_tool(chosen);
 		WriteLog(format("SELFTEST powertool: %s", name.c_str()));
 		return true;

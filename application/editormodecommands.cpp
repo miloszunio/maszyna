@@ -236,6 +236,8 @@ bool editor_mode::command_on(editor_commands::command const Id) const
 		return m_power_open && power_page() == 0 && power_tool_index() == static_cast<int>(power_editor::tool::pole);
 	case power_wire:
 		return m_power_open && power_page() == 0 && power_tool_index() == static_cast<int>(power_editor::tool::wire);
+	case power_row:
+		return m_power_open && power_page() == 0 && power_tool_index() == static_cast<int>(power_editor::tool::row);
 	default:
 		break;
 	}
@@ -478,6 +480,7 @@ bool editor_mode::run_command(editor_commands::command const Id)
 		return catenary_command(Id);
 	case power_pole:
 	case power_wire:
+	case power_row:
 		return power_command(Id);
 	case ride_start:
 		if (m_ride.active())

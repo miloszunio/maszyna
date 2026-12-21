@@ -154,6 +154,7 @@ enum class icon
 	power_high,
 	power_pole,
 	power_wire,
+	power_row,
 	// File / Save version: a save with a time stamp and what changed, in the changelog of the scenery
 	save_version,
 	// File / Repository: the files of the scenery committed to git or svn

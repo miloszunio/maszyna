@@ -281,6 +281,9 @@ void editor_mode::power_tools(std::vector<tool_button> &Buttons)
 	Buttons.emplace_back(tool_button{icon::power_wire, STR_C("Conductor"), editor_commands::key_text(editor_commands::command::power_wire), STR_C("LMB on the poles one after another hangs the conductor between them"), tool == 2,
 	                   [this]() { power_choose_tool(2); }});
 	Buttons.back().description = STR_C(editor_commands::of(editor_commands::command::power_wire).description);
+	Buttons.emplace_back(tool_button{icon::power_row, STR_C("Row of poles"), editor_commands::key_text(editor_commands::command::power_row), STR_C("LMB on a road where the row starts and where it ends puts poles down along its edge"), tool == 3,
+	                   [this]() { power_choose_tool(3); }});
+	Buttons.back().description = STR_C(editor_commands::of(editor_commands::command::power_row).description);
 }
 
 void editor_mode::work_area_tools(std::vector<tool_button> &Buttons)
