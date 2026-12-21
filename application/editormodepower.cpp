@@ -1494,7 +1494,7 @@ void power_editor::render_pole_options()
 	if (begin_fields("##powerpole", 0.40f))
 	{
 		field_row("Kind##powerfamily");
-		if (std::array<char const *, 4> const families{STR_C("Spun concrete (E)"), STR_C("Reinforced concrete (ZN)"), STR_C("Concrete lighting (EOP)"), STR_C("Steel lighting")}; ImGui::Combo("##powerfamily", &m_choice.family, families.data(), static_cast<int>(families.size())))
+		if (std::array<char const *, 4> const families{STR_C("Spun concrete (E)"), STR_C("Reinforced concrete (ZN)"), STR_C("Concrete lighting (EOP)"), STR_C("Metal lighting (steel, aluminium)")}; ImGui::Combo("##powerfamily", &m_choice.family, families.data(), static_cast<int>(families.size())))
 		{
 			// a lighting pole carries a lamp and no conductor, a pole of the line its clamp
 			m_choice.code = 0;
@@ -1502,7 +1502,7 @@ void power_editor::render_pole_options()
 			m_choice.fitting = static_cast<int>(lighting ? powerline::Fitting::none : powerline::Fitting::clamp);
 			m_choice.lamp = lighting;
 		}
-		item_tooltip("The family of the pole, as its maker gives it: the spun prestressed E and the two-branch ZN poles carry the lines, the EOP and the steel poles the lamps");
+		item_tooltip("The family of the pole, as its maker gives it: the spun prestressed E and the two-branch ZN poles carry the lines, the EOP and the metal poles the lamps");
 		field_row("Pole##powercode");
 		code_combo("##powercode", family_codes(catalogue, m_choice.family), m_choice.code, {}, m_weak_poles);
 		item_tooltip("The type of the pole in the catalogue: its length in m and its strength. In red: too weak to start or end a line of the conductor below");

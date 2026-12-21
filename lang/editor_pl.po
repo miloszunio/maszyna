@@ -25263,11 +25263,11 @@ msgstr "Żelbetowy (ZN)"
 msgid "Concrete lighting (EOP)"
 msgstr "Oświetleniowy betonowy (EOP)"
 
-msgid "Steel lighting"
-msgstr "Oświetleniowy stalowy"
+msgid "Metal lighting (steel, aluminium)"
+msgstr "Oświetleniowy metalowy (stal, aluminium)"
 
-msgid "The family of the pole, as its maker gives it: the spun prestressed E and the two-branch ZN poles carry the lines, the EOP and the steel poles the lamps"
-msgstr "Rodzina słupa według producenta: wirowane strunobetonowe E i dwugałęziowe ZN niosą linie, EOP i stalowe – oprawy"
+msgid "The family of the pole, as its maker gives it: the spun prestressed E and the two-branch ZN poles carry the lines, the EOP and the metal poles the lamps"
+msgstr "Rodzina słupa według producenta: wirowane strunobetonowe E i dwugałęziowe ZN niosą linie, EOP i metalowe – oprawy"
 
 msgid "Pole##powercode"
 msgstr "Słup##powercode"

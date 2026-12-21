@@ -171,6 +171,18 @@ TEST_CASE("power line model: a steel pole on a flange stands on its foundation, 
 	CHECK_FALSE(unknown.error.empty());
 }
 
+TEST_CASE("power line model: a Rosa pole is of its finish, its plate within its foundation, and carries a lamp at 3 m")
+{
+	auto const catalogue{realCatalogue()};
+	auto const pole{powerline::BuildPole(catalogue, {.family = powerline::PoleFamily::steel, .code = "SAL-3/B60/C35", .lamps = {{"W1-50/5", "ISKRA-LED24", 0.0}}})};
+	REQUIRE(pole.error.empty());
+	CHECK(pole.height == doctest::Approx(3.0));
+	CHECK(pole.model.Lights().size() == 1);
+	CHECK(mesh(pole.model, "pole").colour == glm::ivec3{0x26, 0x28, 0x2A});
+	CHECK(std::abs(widest(mesh(pole.model, "foundation"))) == doctest::Approx(0.120));
+	CHECK(std::abs(widest(mesh(pole.model, "fittings"))) == doctest::Approx(0.112));
+}
+
 TEST_CASE("power line model: a steel pole carries its arms on its head, its shaft steel")
 {
 	auto const catalogue{realCatalogue()};

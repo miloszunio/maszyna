@@ -37,7 +37,7 @@ glm::ivec3 const bowlUnlit{205, 205, 200};
 
 // the part of the pole in the ground which is drawn too, so it doesn't float over a ground lower than where it stands
 double constexpr buriedShown{0.5};
-// the plate at the foot of a steel pole on a flange: no maker gives it, so it's drawn round the anchor bolts of its foundation,
+// the plate at the foot of a steel pole on a flange: where the maker doesn't give it, it's drawn round the anchor bolts of its foundation,
 // this far past them each way, and this thick (metres)
 double constexpr plateMargin{0.05};
 double constexpr plateThickness{0.02};
@@ -142,6 +142,21 @@ SteelPole const *flangePole(Catalog const &Catalogue, PoleSpec const &Spec)
 
 // how deep the pole is set when the spec doesn't say: the maker's own depth of a steel pole (0 on a flange: it stands on its
 // foundation), the embedment of its family for the others
+// the colour of the shaft: concrete, galvanised steel, or the finish the catalogue gives a metal pole
+glm::ivec3 shaftColour(Catalog const &Catalogue, PoleSpec const &Spec)
+{
+	if (Spec.family != PoleFamily::steel)
+	{
+		return concrete;
+	}
+	if (auto const *pole{Catalogue.FindSteel(Spec.code)}; pole != nullptr && pole->colour.has_value())
+	{
+		auto const &[red, green, blue]{*pole->colour};
+		return {red, green, blue};
+	}
+	return steel;
+}
+
 std::optional<double> defaultDepth(Catalog const &Catalogue, PoleSpec const &Spec)
 {
 	if (Spec.family == PoleFamily::steel)
@@ -168,7 +183,7 @@ void buildFlange(t3d::Model &Model, SteelPole const &Pole)
 	t3d::Builder const foundation{Model.Mesh("foundation", "pole", {}, concrete), 1.0};
 	squareBlock(foundation, Pole.plinth, -buriedShown, foundationProud);
 	t3d::Builder const plate{Model.Mesh("fittings", "pole", {}, steel), 1.0};
-	squareBlock(plate, Pole.bolts + 2.0 * plateMargin, foundationProud, foundationProud + plateThickness);
+	squareBlock(plate, Pole.plate > 0.0 ? Pole.plate : Pole.bolts + 2.0 * plateMargin, foundationProud, foundationProud + plateThickness);
 }
 
 // a block of the pole between two heights (y from the ground), the section of each end given
@@ -181,9 +196,9 @@ void rectangleBlock(t3d::Builder const &Builder, double const Bottom, double con
 }
 
 // the shaft of the pole, piece by piece between the heights its shape changes at
-void buildShaft(t3d::Model &Model, PoleProfile const &Profile, double const Depth, std::string const &Material)
+void buildShaft(t3d::Model &Model, PoleProfile const &Profile, double const Depth, std::string const &Material, glm::ivec3 const &Colour)
 {
-	t3d::Builder const builder{Model.Mesh("pole", {}, Material, Profile.Family() == PoleFamily::steel ? steel : concrete), 2.0};
+	t3d::Builder const builder{Model.Mesh("pole", {}, Material, Colour), 2.0};
 	auto const lowest{Depth - std::min(Depth, buriedShown)};
 	auto breaks{Profile.Breaks()};
 	std::erase_if(breaks, [lowest](double const Height) { return Height < lowest; });
@@ -803,7 +818,7 @@ BuiltPole BuildPole(Catalog const &Catalogue, PoleSpec const &Asked, ModelThere 
 	}
 	pole.depth = *depth;
 	pole.height = HeightAboveGround(*profile, *depth);
-	buildShaft(pole.model, *profile, *depth, spec.material);
+	buildShaft(pole.model, *profile, *depth, spec.material, shaftColour(Catalogue, spec));
 	if (flange != nullptr)
 	{
 		buildFlange(pole.model, *flange);

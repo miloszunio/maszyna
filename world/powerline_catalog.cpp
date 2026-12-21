@@ -627,6 +627,7 @@ void Catalog::addSteel(Line &Entry)
 		pole.foundation = Entry.text("foundation");
 		pole.plinth = Entry.positive("plinth", millimetre);
 		pole.bolts = Entry.positive("bolts", millimetre);
+		pole.plate = Entry.value("plate", millimetre, 0.0, false);
 	}
 	else if (mount == "buried")
 	{
@@ -643,6 +644,14 @@ void Catalog::addSteel(Line &Entry)
 	pole.wall = Entry.positive("wall", millimetre);
 	pole.mass = Entry.positive("mass", 1.0);
 	pole.moment = Entry.value("moment", kilonewton, 0.0, false);
+	if (auto const colour{Entry.text("colour", false)}; false == colour.empty())
+	{
+		pole.colour = hexColour(colour);
+		if (false == pole.colour.has_value())
+		{
+			Entry.error(std::format("pole_steel {}: colour is RRGGBB in hex, not {}", pole.info.code, colour));
+		}
+	}
 	pole.doorBottom = Entry.value("door_bottom", millimetre, 0.0, false);
 	readDoor(Entry, pole.doorHeight, pole.doorWidth);
 	if (Entry.failed)
@@ -657,6 +666,11 @@ void Catalog::addSteel(Line &Entry)
 	if (pole.mount == SteelMount::flange && pole.bolts >= pole.plinth)
 	{
 		Entry.error(std::format("pole_steel {}: the bolts don't fit in the top of the foundation", pole.info.code));
+		return;
+	}
+	if (pole.plate != 0.0 && (pole.plate <= pole.bolts || pole.plate > pole.plinth))
+	{
+		Entry.error(std::format("pole_steel {}: the plate doesn't lie on the foundation over its bolts", pole.info.code));
 		return;
 	}
 	if (repeated(Entry, steelList))

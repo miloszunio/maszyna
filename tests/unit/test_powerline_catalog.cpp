@@ -42,7 +42,7 @@ TEST_CASE("power line catalogue: the real file reads without a fault")
 	CHECK(catalogue.SpunPoles().size() == 72);
 	CHECK(catalogue.ZnPoles().size() == 6);
 	CHECK(catalogue.LightingPoles().size() == 3);
-	CHECK(catalogue.SteelPoles().size() == 56);
+	CHECK(catalogue.SteelPoles().size() == 70);
 	CHECK(catalogue.Arms().size() == 25);
 	CHECK(catalogue.Conductors().size() == 12);
 	// 9 from the sheets of their makers, 6 of the PRL drawn with the models of the scenery
@@ -154,6 +154,33 @@ TEST_CASE("power line catalogue: every steel pole is a tube wider at its foot, d
 		CHECK(pole.depth - 0.1 * pole.height >= 0.19);
 		CHECK(pole.depth - 0.1 * pole.height <= 0.41);
 	}
+}
+
+TEST_CASE("power line catalogue: the aluminium poles of Rosa stand on their foundation, each in the natural finish and in black")
+{
+	auto const catalogue{realCatalogue()};
+	for (std::string const code : {"SAL-3/B60", "SAL-3,5/B60", "SAL-4/B60", "SAL-5/B60", "SAL-4", "SAL-5", "SAL-6"})
+	{
+		INFO(code);
+		auto const *const natural{catalogue.FindSteel(code)};
+		auto const *const black{catalogue.FindSteel(code + "/C35")};
+		REQUIRE(natural != nullptr);
+		REQUIRE(black != nullptr);
+		CHECK(natural->foundation == "B-50");
+		CHECK(natural->bolts == doctest::Approx(0.180));
+		CHECK(natural->plate == doctest::Approx(0.224));
+		CHECK(natural->topDiameter == doctest::Approx(0.060));
+		CHECK(natural->height == black->height);
+		CHECK(natural->mass == black->mass);
+		REQUIRE(natural->colour.has_value());
+		REQUIRE(black->colour.has_value());
+		CHECK((*natural->colour)[0] > (*black->colour)[0]);
+	}
+	CHECK(catalogue.FindSteel("SAL-6")->height == doctest::Approx(6.0));
+	CHECK(catalogue.FindSteel("SAL-6")->wall == doctest::Approx(0.004));
+	// the galvanised ones have neither
+	CHECK_FALSE(catalogue.FindSteel("S-60PC-3")->colour.has_value());
+	CHECK(catalogue.FindSteel("S-60PC-3")->plate == 0.0);
 }
 
 TEST_CASE("power line catalogue: every spun pole tapers 15 mm/m and breaks well past its force")
@@ -419,6 +446,18 @@ TEST_CASE("power line catalogue: an embedment of the steel poles is reported, as
 	CHECK(catalogue.Errors().front().text.find("spun, zn or lighting") != std::string::npos);
 	CHECK_FALSE(catalogue.EmbedmentDepth(powerline::PoleFamily::steel).has_value());
 	CHECK(catalogue.EmbedmentDepth(powerline::PoleFamily::spun).value() == doctest::Approx(2.0));
+}
+
+TEST_CASE("power line catalogue: a plate off its foundation or short of its bolts, and a colour which isn't one, are reported")
+{
+	std::string const tail{" height=4 top=60 base=114 wall=3 mass=11 src=a"};
+	powerline::Catalog catalogue;
+	catalogue.Parse(withSource("pole_steel P1 mount=flange foundation=F plinth=240 bolts=180 plate=224 colour=26282A" + tail + "\n" +
+	                           "pole_steel P2 mount=flange foundation=F plinth=240 bolts=180 plate=300" + tail + "\n" +
+	                           "pole_steel P3 mount=flange foundation=F plinth=240 bolts=180 plate=170" + tail + "\n" +
+	                           "pole_steel P4 mount=flange foundation=F plinth=240 bolts=180 colour=black" + tail + "\n"));
+	CHECK(errorLinesOf(catalogue) == std::vector<std::size_t>{3, 4, 5});
+	CHECK(catalogue.FindSteel("P1") != nullptr);
 }
 
 TEST_CASE("power line catalogue: a steel pole without its mount, on a foundation its bolts don't fit, or narrower at the foot is reported")

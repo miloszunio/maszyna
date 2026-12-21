@@ -99,7 +99,7 @@ enum class SteelMount
 	buried
 };
 
-// a round steel lighting pole: a galvanised tube tapering evenly from the foot to the top
+// a round metal lighting pole, of steel or aluminium: a tube tapering evenly from the foot to the top
 struct SteelPole
 {
 	EntryInfo info;
@@ -117,6 +117,8 @@ struct SteelPole
 	std::string foundation; // the foundation it's bolted to, the maker's type
 	double plinth{0.0}; // m, the side of the square top of the foundation
 	double bolts{0.0}; // m, between the anchor bolts of the foundation, square
+	double plate{0.0}; // m, the side of the square plate at the foot; 0: the source doesn't give it
+	std::optional<std::array<int, 3>> colour; // of its finish (0..255), where it isn't galvanised steel
 	// m, the whole tube from the foot to the top
 	double Length() const
 	{

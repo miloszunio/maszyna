@@ -18,10 +18,11 @@
 #                  force_x, force_y daN; mass kg; openings: from, to (share of the length from the top), count, tie (mm)
 #   pole_lighting  length m; top, base, upper, lower (diameters: at the top, at the butt, above and below the step) mm;
 #                  step (height of the step above the butt) mm; force, break kN; mass kg; door (height x width, bottom) mm
-#   pole_steel     mount flange (on a concrete foundation: foundation, its name; plinth, the side of its top; bolts, their
-#                  spacing, mm) or buried (depth m, set in the ground); height (above the ground or the plate) m; top, base
+#   pole_steel     a metal pole, of steel or aluminium: mount flange (on a concrete foundation: foundation, its name;
+#                  plinth, the side of its top; bolts, their spacing; plate, the side of the plate at the foot, optional, mm) or buried (depth m, set in the ground); height (above the ground or the plate) m; top, base
 #                  (diameters), wall mm; mass kg; moment (the allowed bending moment at the foot, optional) kNm; door
-#                  (height x width, bottom above the ground) mm
+#                  (height x width, bottom above the ground) mm; colour (RRGGBB, optional: of a finish other than
+#                  galvanised steel)
 #   arm            reach (W) cm; tilt degrees (0 to 45); height (H) cm; mass kg; tube (diameter) mm; vertical (straight
 #                  part) mm; bend (radius) mm
 #   conductor      cores; area (one core, aluminium) mm2; diameter mm; mass kg/km; modulus MPa; expansion 1/K;
@@ -66,6 +67,14 @@ source simulator url="https://github.com/MaSzyna-EU07/maszyna" title="A conventi
 source spectrum_streetos url="https://sklep.elektrospark.pl/upload/m/download/18671637/streetos-100w-uliczna-sli027015nw-pw.pdf" title="Spectrum LED: STREETOS 100 W, karta katalogowa"
 source elektromontaz_pc3 url="https://www.elektromontaz.com.pl/storage/file/core_files/2020/7/2/3c71ee6c32ded89180ed8abe580495ff/Katalog_2020A.pdf" title="Elektromontaz Rzeszow: katalog 2020, slupy stalowe okragle S-60...S-120PC-3, strona 32"
 source rms_sso url="https://www.rms.com.pl/obrazki/dokumenty/slupy_oswietleniowe.pdf" title="RMS: slupy oswietleniowe stalowe okragle SSO, tabele i fundamenty FBw/FS"
+source rosa_sal_shop url="https://www.elektriko.pl/rosa/slupy-aluminiowe-proste" title="Elektriko: Rosa, slupy aluminiowe proste, tabele: wymiary podstawy 224/180/8"
+source rosa_sal3_b60 url="https://rosa.pl/produkt/sal-3-b60" title="Rosa: slup aluminiowy prosty SAL-3/B60"
+source rosa_sal35_b60 url="https://www.twojaelektra.pl/slup-alum-sal-3-5-b60-anodowany-inox-fundament-b,3,1687826,612980" title="ElektRa: Rosa SAL-3,5/B60, dane techniczne"
+source rosa_sal4_b60 url="https://rosa.pl/produkt/sal-4-b60" title="Rosa: slup aluminiowy prosty SAL-4/B60"
+source rosa_sal5_b60 url="https://pdf.archiexpo.com/pdf/rosa-zpso-stanislaw-rosa/sal-5-b60/53479-417857.html" title="Rosa: SAL-5/B60, karta 28.03.2022"
+source rosa_sal4 url="https://rosa.pl/produkt/sal-4" title="Rosa: slup aluminiowy prosty SAL-4"
+source rosa_sal5 url="https://pim.rosa.pl/product/channel/02d2ebb7-016d-4640-aac4-7ff0c9ae988f/card/7b7f8a4b-905b-468e-9904-b38424ee6049/pl/42203-pl-SAL-5-2026-07-27.pdf?tl=pl" title="Rosa: slup aluminiowy SAL-5, karta 27.07.2026"
+source rosa_sal6 url="https://bip.zdium.wroc.pl/attachments/9857/download/karta_produktu_s%25C5%2582up_6m" title="Rosa: slup aluminiowy SAL-6, karta"
 
 # Spun prestressed poles of type E: all of them taper 15 mm/m. mark: the colour of the band on the head (the force)
 pole_spun E9/2,5 length=9 force=2.5 break=4.5 top=173 base=308 mass=755 transport_mass=800 mark=bialy src=strunobet_e row=1
@@ -218,6 +227,25 @@ pole_steel SSO60/40/3 mount=buried height=4.0 depth=0.8 top=60 base=108 wall=3 m
 pole_steel SSO60/45/3 mount=buried height=4.5 depth=0.8 top=60 base=113 wall=3 mass=35 src=rms_sso
 pole_steel SSO60/50/3 mount=buried height=5.0 depth=0.8 top=60 base=118 wall=3 mass=39 src=rms_sso
 pole_steel SSO60/55/3 mount=buried height=5.5 depth=0.9 top=60 base=124 wall=3 mass=45 src=rms_sso
+
+# Rosa SAL: straight aluminium poles for pavements, parks and estates, ground and anodised, all on the foundation B-50 (its
+# top 240 x 255 mm, the bolts 180 mm apart, rosa.pl and its shops). The plate at the foot is that of the table of rosa_sal_shop.
+# Each is there in the natural finish and in black (/C35 of the maker); the shades are estimated, the makers give no values.
+# The door of the box isn't in the sheets as text, so it's left out
+pole_steel SAL-3/B60 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=3.0 top=60 base=114 wall=3 mass=8.7 colour=C4C7C9 src=rosa_sal3_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-3,5/B60 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=3.5 top=60 base=114 wall=3 mass=10 colour=C4C7C9 src=rosa_sal35_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-4/B60 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=4.0 top=60 base=114 wall=3 mass=11.3 colour=C4C7C9 src=rosa_sal4_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-5/B60 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=5.0 top=60 base=114 wall=3 mass=14.2 colour=C4C7C9 src=rosa_sal5_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-4 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=4.0 top=60 base=120 wall=4 mass=14.8 colour=C4C7C9 src=rosa_sal4 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-5 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=5.0 top=60 base=120 wall=4 mass=17.6 colour=C4C7C9 src=rosa_sal5 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-6 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=6.0 top=60 base=120 wall=4 mass=20.6 colour=C4C7C9 src=rosa_sal6 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-3/B60/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=3.0 top=60 base=114 wall=3 mass=8.7 colour=26282A src=rosa_sal3_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-3,5/B60/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=3.5 top=60 base=114 wall=3 mass=10 colour=26282A src=rosa_sal35_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-4/B60/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=4.0 top=60 base=114 wall=3 mass=11.3 colour=26282A src=rosa_sal4_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-5/B60/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=5.0 top=60 base=114 wall=3 mass=14.2 colour=26282A src=rosa_sal5_b60 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-4/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=4.0 top=60 base=120 wall=4 mass=14.8 colour=26282A src=rosa_sal4 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-5/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=5.0 top=60 base=120 wall=4 mass=17.6 colour=26282A src=rosa_sal5 check="the shade of the finish estimated; the plate from rosa_sal_shop"
+pole_steel SAL-6/C35 mount=flange foundation=B-50 plinth=240 bolts=180 plate=224 height=6.0 top=60 base=120 wall=4 mass=20.6 colour=26282A src=rosa_sal6 check="the shade of the finish estimated; the plate from rosa_sal_shop"
 
 # Single arms W1: a tube 48.3 mm, 300 mm straight on the head, a bend of radius 170 mm, then the reach at its tilt
 arm W1-50/0 reach=50 tilt=0 height=49 mass=2.58 tube=48.3 vertical=300 bend=170 src=strunobet_w1
