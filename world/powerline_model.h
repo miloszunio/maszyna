@@ -64,6 +64,7 @@ struct PoleSpec
 	PoleFamily family{PoleFamily::spun};
 	std::string code; // of the catalogue
 	std::optional<double> depth; // m in the ground; the embedment of the family when not given
+	double legs{0.0}; // degrees the poles of an assembly are turned about the upright, under the fittings (as a yaw turns)
 	Fitting fitting{Fitting::none};
 	std::string fittingCode; // of the catalogue
 	std::vector<LampSpec> lamps;
@@ -79,6 +80,14 @@ struct BuiltPole
 	std::vector<glm::dvec3> feet; // where the arms stand on the pole
 	std::string error; // why nothing was made, empty when the model is there
 };
+
+// the height above the ground of the top of an assembly of the poles Of, set Depth into it (m)
+double AssemblyHeight(PoleAssembly const &Assembly, ZnPole const &Of, double Depth);
+
+// how the poles of an assembly turned by Yaw are turned under its fittings (PoleSpec::legs) for the conductors pulling it
+// together the way of PullX, PullZ: the feet of a splayed one apart that way, a strut standing on the side it's pulled to, as it
+// bears by being pressed. 0, along the line, where the pulls cancel out (shorter than 0.05 of one of them), and for a twin
+double LegsToward(AssemblyLayout Layout, double Yaw, double PullX, double PullZ);
 
 // the spec as the model is made of it: the angles to the whole degree (the headings from 0 up to 360), the depth to the
 // centimetre, so poles set alike share a model

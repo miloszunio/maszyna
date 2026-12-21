@@ -66,9 +66,13 @@ bool readFamily(PoleReader &Reader, PoleEntry &Pole)
 	{
 		Pole.spec.family = PoleFamily::steel;
 	}
+	else if (name == "assembly")
+	{
+		Pole.spec.family = PoleFamily::assembly;
+	}
 	else
 	{
-		Reader.error = std::format("the family is spun, zn, lighting or steel, not \"{}\"", name);
+		Reader.error = std::format("the family is spun, zn, lighting, steel or assembly, not \"{}\"", name);
 		return false;
 	}
 	return true;
@@ -174,6 +178,10 @@ bool readPart(PoleReader &Reader, std::string const &Keyword, PoleEntry &Pole)
 		Pole.spec.depth = depth;
 		return read;
 	}
+	if (Keyword == "legs")
+	{
+		return readNumber(Reader, Pole.spec.legs, "legs");
+	}
 	if (Keyword == "fitting")
 	{
 		return readFitting(Reader, Pole);
@@ -216,6 +224,8 @@ std::string FamilyName(PoleFamily const Family)
 		return "lighting";
 	case steel:
 		return "steel";
+	case assembly:
+		return "assembly";
 	case spun:
 		break;
 	}
@@ -262,6 +272,10 @@ std::string PoleText(PoleEntry const &Pole, glm::dvec3 const &Offset)
 	if (Pole.spec.depth.has_value())
 	{
 		text += std::format(" depth {}", number(*Pole.spec.depth));
+	}
+	if (Pole.spec.legs != 0.0)
+	{
+		text += std::format(" legs {}", number(Pole.spec.legs));
 	}
 	if (Pole.spec.fitting != Fitting::none)
 	{

@@ -73,6 +73,9 @@ std::vector<std::string> family_codes(powerline::Catalog const &Catalogue, int c
 	case powerline::PoleFamily::steel:
 		add(Catalogue.SteelPoles());
 		break;
+	case powerline::PoleFamily::assembly:
+		add(Catalogue.Assemblies());
+		break;
 	}
 	return codes;
 }
@@ -411,6 +414,21 @@ void power_editor::leave()
 	m_hover_line = nullptr;
 }
 
+namespace
+{
+
+// the poles of an assembly turned under its fittings towards what pulls it: the ways of the conductors from it, each as long as
+// it pulls against the others. Any other pole as it is
+void turn_legs(powerline::PoleEntry &Entry, glm::dvec3 const &Pull)
+{
+	if (Entry.spec.family != powerline::PoleFamily::assembly)
+		return;
+	if (auto const *assembly{PowerlineCatalogue().FindAssembly(Entry.spec.code)}; assembly != nullptr)
+		Entry.spec.legs = powerline::LegsToward(assembly->layout, Entry.yaw, Pull.x, Pull.z);
+}
+
+} // namespace
+
 void power_editor::turn_along(std::size_t const Index)
 {
 	auto *pole{m_run_poles[Index]};
@@ -418,10 +436,19 @@ void power_editor::turn_along(std::size_t const Index)
 		return;
 	auto const here{pole->Definition().position};
 	glm::dvec3 direction{0.0};
+	glm::dvec3 pull{0.0};
 	if (Index > 0)
-		direction += plan_direction(here - m_run_poles[Index - 1]->Definition().position);
+	{
+		auto const back{plan_direction(m_run_poles[Index - 1]->Definition().position - here)};
+		direction -= back;
+		pull += back;
+	}
 	if (Index + 1 < m_run_poles.size())
-		direction += plan_direction(m_run_poles[Index + 1]->Definition().position - here);
+	{
+		auto const on{plan_direction(m_run_poles[Index + 1]->Definition().position - here)};
+		direction += on;
+		pull += on;
+	}
 	// a line turning back on itself: along the way out
 	if (glm::length(direction) < 0.01 && Index + 1 < m_run_poles.size())
 		direction = plan(m_run_poles[Index + 1]->Definition().position - here);
@@ -429,9 +456,13 @@ void power_editor::turn_along(std::size_t const Index)
 		return;
 	auto entry{pole->Definition()};
 	auto const yaw{yaw_along(direction)};
-	if (std::abs(entry.yaw - yaw) < 0.01)
+	auto const legs{entry.spec.legs};
+	auto const turned{std::abs(entry.yaw - yaw) >= 0.01};
+	if (turned)
+		entry.yaw = yaw;
+	turn_legs(entry, pull);
+	if (false == turned && entry.spec.legs == legs)
 		return;
-	entry.yaw = yaw;
 	redefine_pole(*pole, entry);
 }
 
@@ -540,6 +571,10 @@ std::optional<powerline::PoleStrength> strength_of(powerline::PoleSpec const &Sp
 		if (auto const *pole{catalogue.FindSteel(Spec.code)}; pole != nullptr && pole->moment > 0.0 && pole->height > 0.0)
 			return powerline::PoleStrength{pole->moment / pole->height, pole->moment / pole->height, pole->height, true};
 		break;
+	case assembly:
+		if (auto const *pole{catalogue.FindAssembly(Spec.code)}; pole != nullptr && pole->forceAlong > 0.0)
+			return powerline::PoleStrength{pole->forceAlong, pole->forceAcross, powerline::AssemblyHeight(*pole, *catalogue.FindZn(pole->of), Spec.depth.value_or(pole->depth)), false};
+		break;
 	}
 	return std::nullopt;
 }
@@ -550,7 +585,8 @@ std::optional<powerline::Bending> bending_of(std::vector<powerline::Pull> const 
 	auto const strength{strength_of(Spec)};
 	if (false == strength.has_value())
 		return std::nullopt;
-	return powerline::BendingOf(Pulls, *strength, Yaw);
+	// the poles of an assembly bear as they're turned under its fittings
+	return powerline::BendingOf(Pulls, *strength, Yaw + Spec.legs);
 }
 
 // m, the spans a line is checked in for its ends: from the shortest to the longest of a low voltage line, by a step
@@ -668,7 +704,16 @@ power_editor::span_verdict power_editor::check_span(span_target const &Target) c
 		on_target.push_back(pull_toward(span.to, span.from, tension, Target.foot.y));
 	}
 	// the pole before stands as the span leaves it: it bears the pull of its conductors, or the span isn't hung
-	if (auto const bent{bending_of(on_before, before.Definition().spec, before.Definition().yaw)}; bent.has_value() && bent->force > bent->bears)
+	auto stands{before.Definition()};
+	// an assembly the run put down is turned towards the pull of its conductors once the span is hung (turn_along())
+	if (m_choice.yaw_follows && std::ranges::find(m_run_placed, m_run_poles.back()) != m_run_placed.end())
+	{
+		glm::dvec3 pull{0.0};
+		for (auto const &one : on_before)
+			pull += glm::dvec3{one.towardX, 0.0, one.towardZ};
+		turn_legs(stands, on_before.empty() ? pull : pull / static_cast<double>(on_before.size()));
+	}
+	if (auto const bent{bending_of(on_before, stands.spec, stands.yaw)}; bent.has_value() && bent->force > bent->bears)
 	{
 		verdict.problem = format(STR_C("The pole before would be bent with %.2f kN, it bears %.2f kN: a stronger pole there or a smaller turn of the line"), bent->force / 1000.0, bent->bears / 1000.0);
 		return verdict;
@@ -1487,6 +1532,34 @@ void power_editor::render_low_page()
 	}
 }
 
+// where a pole of several ZN poles of the options stands in a line
+void power_editor::render_assembly_use() const
+{
+	auto const &assemblies{PowerlineCatalogue().Assemblies()};
+	if (assemblies.empty())
+		return;
+	auto const &pole{assemblies[std::clamp(m_choice.code, 0, static_cast<int>(assemblies.size()) - 1)]};
+	field_row("Where it stands##poweruse");
+	using enum powerline::AssemblyLayout;
+	switch (pole.layout)
+	{
+	case twin:
+		ImGui::TextWrapped("%s", STR_C("In the straight, where one pole is too weak, and where a line branches off"));
+		break;
+	case strut:
+		ImGui::TextWrapped("%s", STR_C("On a small bend and at the end of a line; the strut on the side the conductors pull to"));
+		break;
+	case splayed:
+		ImGui::TextWrapped("%s", STR_C("On a bend, at the end of a line, where it branches off or is anchored"));
+		break;
+	case tripod:
+		ImGui::TextWrapped("%s", STR_C("Where a line is anchored on a bend, or branches off in more than one way"));
+		break;
+	}
+	if (pole.forceAlong <= 0.0)
+		ImGui::TextDisabled("%s", STR_C("Its strength isn't known: it isn't checked"));
+}
+
 void power_editor::render_pole_options()
 {
 	auto const &catalogue{PowerlineCatalogue()};
@@ -1494,11 +1567,11 @@ void power_editor::render_pole_options()
 	if (begin_fields("##powerpole", 0.40f))
 	{
 		field_row("Kind##powerfamily");
-		if (std::array<char const *, 4> const families{STR_C("Spun concrete (E)"), STR_C("Reinforced concrete (ZN)"), STR_C("Concrete lighting (EOP)"), STR_C("Metal lighting (steel, aluminium)")}; ImGui::Combo("##powerfamily", &m_choice.family, families.data(), static_cast<int>(families.size())))
+		if (std::array<char const *, 5> const families{STR_C("Spun concrete (E)"), STR_C("Reinforced concrete (ZN)"), STR_C("Concrete lighting (EOP)"), STR_C("Metal lighting (steel, aluminium)"), STR_C("Several ZN poles")}; ImGui::Combo("##powerfamily", &m_choice.family, families.data(), static_cast<int>(families.size())))
 		{
 			// a lighting pole carries a lamp and no conductor, a pole of the line its clamp
 			m_choice.code = 0;
-			auto const lighting{m_choice.family >= static_cast<int>(powerline::PoleFamily::lighting)};
+			auto const lighting{m_choice.family == static_cast<int>(powerline::PoleFamily::lighting) || m_choice.family == static_cast<int>(powerline::PoleFamily::steel)};
 			m_choice.fitting = static_cast<int>(lighting ? powerline::Fitting::none : powerline::Fitting::clamp);
 			m_choice.lamp = lighting;
 		}
@@ -1506,6 +1579,8 @@ void power_editor::render_pole_options()
 		field_row("Pole##powercode");
 		code_combo("##powercode", family_codes(catalogue, m_choice.family), m_choice.code, {}, m_weak_poles);
 		item_tooltip("The type of the pole in the catalogue: its length in m and its strength. In red: too weak to start or end a line of the conductor below");
+		if (m_choice.family == static_cast<int>(powerline::PoleFamily::assembly))
+			render_assembly_use();
 		field_row("Fitting##powerfitting");
 		std::array<char const *, 3> const fittings{STR_C("None"), STR_C("Clamp of a bundle"), STR_C("Crossarm")};
 		ImGui::Combo("##powerfitting", &m_choice.fitting, fittings.data(), static_cast<int>(fittings.size()));
@@ -1641,6 +1716,18 @@ void power_editor::render_pole_selection(powerpole_node &Pole)
 		auto changed{entry};
 		changed.yaw = yaw;
 		redefine_pole(Pole, changed);
+	}
+	if (entry.spec.family == powerline::PoleFamily::assembly)
+	{
+		auto legs{static_cast<int>(std::lround(entry.spec.legs))};
+		if (ImGui::InputInt(STR_C("Turn of the legs (deg)##selectedlegs"), &legs, 5, 45))
+		{
+			auto changed{entry};
+			changed.spec.legs = static_cast<double>((legs % 360 + 360) % 360);
+			++m_group;
+			redefine_pole(Pole, changed);
+		}
+		item_tooltip("The poles it's made of turned under the fittings of the conductors: the pole tool turns them towards the pull of the conductors as the line goes on");
 	}
 	render_lean(Pole);
 	if (ImGui::Button(STR_C("Take its kind")))
@@ -1938,7 +2025,7 @@ bool power_editor::selftest_choice(std::string_view const Command, std::istrings
 
 void power_editor::selftest_choose(std::istringstream &Words)
 {
-	// the family of the next pole (0 E, 1 ZN, 2 EOP, 3 steel), its code and the conductor, by their codes
+	// the family of the next pole (0 E, 1 ZN, 2 EOP, 3 metal, 4 several ZN), its code and the conductor, by their codes
 	std::string code;
 	std::string conductor;
 	Words >> m_choice.family >> code >> conductor;

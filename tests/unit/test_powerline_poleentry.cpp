@@ -207,3 +207,19 @@ TEST_CASE("power pole entry: no word of it is a directive of a release reading i
 	CHECK(text.find(" turn ") != std::string::npos);
 	CHECK(test::DirectivesIn(text).empty());
 }
+
+TEST_CASE("power pole entry: a pole of several poles keeps the turn of its legs, apart from the turn of a lamp")
+{
+	std::string const splayed{"powerpole 1.0000 2.0000 3.0000 45.0000 family assembly code ZNr-10 legs 90.0000 fitting clamp ABC-bracket lamp W1-100/5 SGS102-150 0.0000 turn 4.0000 lights 3 endpowerpole"};
+	powerline::PoleEntry pole;
+	std::string error;
+	REQUIRE(read(splayed, pole, error));
+	CHECK(pole.spec.family == powerline::PoleFamily::assembly);
+	CHECK(pole.spec.legs == doctest::Approx(90.0));
+	CHECK(pole.spec.lamps.front().turn == doctest::Approx(4.0));
+	CHECK(powerline::PoleText(pole, glm::dvec3{0.0}) == splayed);
+	pole.spec.legs = 0.0;
+	CHECK(powerline::PoleText(pole, glm::dvec3{0.0}).find(" legs ") == std::string::npos);
+	CHECK_FALSE(read("powerpole 1 2 3 0 family assembly code c legs x endpowerpole", pole, error));
+	CHECK(error.find("legs") != std::string::npos);
+}

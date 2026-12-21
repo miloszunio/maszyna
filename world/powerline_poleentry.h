@@ -10,7 +10,8 @@ http://mozilla.org/MPL/2.0/.
 #pragma once
 
 // Power lines: a pole of the scenery, its entry.
-//   node <max> <min> <name> powerpole <x> <y> <z> <yaw> family <spun|zn|lighting|steel> code <code> [depth <m>]
+//   node <max> <min> <name> powerpole <x> <y> <z> <yaw> family <spun|zn|lighting|steel|assembly> code <code> [depth <m>]
+//     [legs <deg>]
 //     [fitting <clamp|crossarm> <code>] [lamp <arm> <luminaire> <heading> [tilt <deg>] [roll <deg>] [turn <deg>]]...
 //     [material <texture>] [lean <x> <z>] [lights <state>]
 //   endpowerpole
@@ -18,6 +19,8 @@ http://mozilla.org/MPL/2.0/.
 // once, into models/generated/powerline/, named by ModelName(). A "model <file>" an earlier build of the editor wrote is read
 // and passed over. lights is the state of the lights of the model as a lights event sets it (3: on when it's dark, the
 // default).
+// legs turns the poles an assembly is put together of about the upright, under its fittings, which stay along the yaw: a
+// splayed pole on a bend of the line stands towards the inside of the bend; written only when it isn't 0.
 // A lamp's tilt, roll and turn (world/powerline_model.h) are written only where they're given.
 // lean is how far the pole stands off the upright, as no pole is set quite straight: degrees round its own x and z axes,
 // as the angles of a model entry lean a model (powerline::PoleTurn()); written only when the pole leans. The model is the

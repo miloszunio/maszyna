@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -784,4 +785,100 @@ TEST_CASE("power line model: the fixings of a leaning pole lean as the renderer 
 	REQUIRE(top.has_value());
 	CHECK(top->z - foot.z == doctest::Approx(10.0 * std::sin(glm::radians(1.0))).epsilon(1e-6));
 	CHECK(top->x == doctest::Approx(foot.x));
+}
+
+namespace
+{
+
+powerline::PoleSpec assembled(std::string_view const Code, double const Legs = 0.0)
+{
+	return {.family = powerline::PoleFamily::assembly, .code = std::string{Code}, .legs = Legs, .fitting = powerline::Fitting::clamp, .fittingCode = "ABC-bracket"};
+}
+
+// the furthest the poles of the model stand out of its axis where they go into the ground, each way: -x, +x, -z, +z
+std::array<double, 4> footprint(powerline::BuiltPole const &Pole)
+{
+	std::array<double, 4> reach{};
+	for (auto const &point : mesh(Pole.model, "pole").points)
+	{
+		if (point.y > 0.0)
+			continue;
+		reach = {std::max(reach[0], -point.x), std::max(reach[1], point.x), std::max(reach[2], -point.z), std::max(reach[3], point.z)};
+	}
+	return reach;
+}
+
+} // namespace
+
+TEST_CASE("power line model: every pole of several ZN poles is made, as tall as its poles and drawn into the ground")
+{
+	auto const catalogue{realCatalogue()};
+	for (auto const &pole : catalogue.Assemblies())
+	{
+		INFO(pole.info.code);
+		auto const built{powerline::BuildPole(catalogue, assembled(pole.info.code))};
+		REQUIRE(built.error.empty());
+		CHECK(built.height == doctest::Approx(powerline::AssemblyHeight(pole, *catalogue.FindZn(pole.of), 1.9)));
+		auto const [low, high]{heights(mesh(built.model, "pole"))};
+		CHECK(high == doctest::Approx(built.height).epsilon(0.01));
+		CHECK(low < -0.4);
+		REQUIRE(built.attachments.size() == 1);
+		CHECK(built.attachments.front().z > 0.1);
+	}
+}
+
+TEST_CASE("power line model: the feet of a splayed pole are apart along the line, a strut stands where it's pressed")
+{
+	auto const catalogue{realCatalogue()};
+	auto const splayed{footprint(powerline::BuildPole(catalogue, assembled("ZNr-10")))};
+	// 5 degrees off the plumb over 8 m: the feet 1.6 m apart, middle to middle, half of a pole more at each side
+	CHECK(splayed[0] == doctest::Approx(splayed[1]));
+	CHECK(splayed[1] > 0.8);
+	CHECK(splayed[1] < 1.1);
+	CHECK(splayed[3] < 0.1);
+	auto const strut{footprint(powerline::BuildPole(catalogue, assembled("ZNp-10")))};
+	CHECK(strut[0] < 0.2);
+	CHECK(strut[1] > 3.5);
+	auto const tripod{footprint(powerline::BuildPole(catalogue, assembled("ZNrp-10")))};
+	CHECK(tripod[1] > 0.8);
+	CHECK(tripod[2] > 3.0);
+	CHECK(tripod[3] < 0.2);
+	// turned a quarter: the feet across the line, the fitting where it was
+	auto const across{powerline::BuildPole(catalogue, assembled("ZNr-10", 90.0))};
+	auto const turned{footprint(across)};
+	CHECK(turned[3] == doctest::Approx(splayed[1]).epsilon(0.001));
+	CHECK(turned[1] == doctest::Approx(splayed[3]).epsilon(0.001));
+	CHECK(across.attachments.front().x == doctest::Approx(0.0));
+	// the clamp is held by the bar between the tops, which reaches as far out as the poles do
+	auto const &held{mesh(powerline::BuildPole(catalogue, assembled("ZNr-10")).model, "fittings").points};
+	CHECK(std::ranges::any_of(held, [](glm::dvec3 const &Point) { return Point.y > 7.6 && Point.y < 7.8 && std::abs(Point.x) > 0.09 && std::abs(Point.z - 0.05) < 0.005; }));
+	// a pole which isn't put together of others has nothing to turn
+	auto single{assembled("ZN10/200", 90.0)};
+	single.family = powerline::PoleFamily::zn;
+	CHECK(powerline::Normalized(single).legs == 0.0);
+	// a strut set too deep to reach the pole
+	auto sunk{assembled("ZNp-10")};
+	sunk.depth = 0.1;
+	CHECK(powerline::BuildPole(catalogue, sunk).error.find("too short") != std::string::npos);
+}
+
+TEST_CASE("power line model: the poles of an assembly turn towards the pull of the conductors")
+{
+	using enum powerline::AssemblyLayout;
+	auto const half{std::numbers::sqrt2 / 2.0};
+	// the end of a line along +x, the pole turned along it: along the line
+	CHECK(powerline::LegsToward(splayed, 0.0, 1.0, 0.0) == doctest::Approx(0.0));
+	CHECK(powerline::LegsToward(strut, 0.0, -1.0, 0.0) == doctest::Approx(180.0));
+	// a splayed one is the same turned half round
+	CHECK(powerline::LegsToward(splayed, 0.0, -1.0, 0.0) == doctest::Approx(0.0));
+	// a bend from -x to -z: pulled halfway between them; the pole turned along the bend, at 45 degrees
+	CHECK(powerline::LegsToward(splayed, 45.0, -half, -half) == doctest::Approx(90.0));
+	// the straight: the pulls cancel out
+	CHECK(powerline::LegsToward(splayed, 30.0, 0.01, 0.0) == 0.0);
+	CHECK(powerline::LegsToward(twin, 0.0, 1.0, 0.5) == 0.0);
+	// the strut of a tripod itself is turned there: towards +x it stands out along +x
+	auto const catalogue{realCatalogue()};
+	auto const reach{footprint(powerline::BuildPole(catalogue, assembled("ZNrp-10", powerline::LegsToward(tripod, 0.0, 1.0, 0.0))))};
+	CHECK(reach[1] > 3.0);
+	CHECK(reach[0] < 0.2);
 }

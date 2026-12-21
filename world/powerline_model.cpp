@@ -64,6 +64,13 @@ double constexpr defaultFalloff{120.0};
 double constexpr lightReach{50.0};
 // a little below the bowl, so the light isn't inside the luminaire
 double constexpr belowBowl{0.01};
+// the bars holding the poles of a splayed assembly: how thick, and how far below the top the one between their tops is (metres).
+// The sources give a wedge and a brace, not their sections: as wide as the ZN poles at the top, and where the clamp of a bundle
+// is, so it's held by something
+double constexpr tieWidth{0.1};
+double constexpr wedgeDrop{0.35};
+// the pulls of the conductors on a pole cancel out below this share of one of them: the pole stands in the straight
+double constexpr noPull{0.05};
 
 double radians(double const Degrees)
 {
@@ -97,6 +104,13 @@ double wholeDegrees(double const Degrees)
 	return std::round(Degrees);
 }
 
+// a turn as a whole degree from 0 up to 360
+double wholeTurn(double const Degrees)
+{
+	auto const turn{wholeDegrees(Degrees - 360.0 * std::floor(Degrees / 360.0))};
+	return turn >= 360.0 ? turn - 360.0 : turn;
+}
+
 std::optional<PoleProfile> profileOf(Catalog const &Catalogue, PoleSpec const &Spec)
 {
 	switch (Spec.family)
@@ -125,8 +139,44 @@ std::optional<PoleProfile> profileOf(Catalog const &Catalogue, PoleSpec const &S
 			return PoleProfile::Of(*pole);
 		}
 		break;
+	case PoleFamily::assembly:
+		// the one its poles are
+		if (auto const *pole{Catalogue.FindAssembly(Spec.code)}; pole != nullptr)
+		{
+			return PoleProfile::Of(*Catalogue.FindZn(pole->of));
+		}
+		break;
 	}
 	return std::nullopt;
+}
+
+// a pole of a structure where it stands: from its butt along its axis to its top, its sides along and across
+struct Shaft
+{
+	glm::dvec3 butt{0.0};
+	glm::dvec3 axis{0.0, 1.0, 0.0};
+	glm::dvec3 along{1.0, 0.0, 0.0};
+	glm::dvec3 across{0.0, 0.0, 1.0};
+	double buried{0.0}; // m of it in the ground, along it
+};
+
+// what carries the fittings: one pole, or the poles of an assembly, all of the same profile
+struct Structure
+{
+	PoleProfile profile;
+	std::vector<Shaft> shafts;
+};
+
+Shaft uprightShaft(double const Depth)
+{
+	return {.butt = {0.0, -Depth, 0.0}, .buried = Depth};
+}
+
+// the pole from its butt to where its axis ends, its sides across it as given and along the way it leans
+Shaft leantShaft(glm::dvec3 const &Butt, glm::dvec3 const &Head, glm::dvec3 const &Across)
+{
+	auto const axis{glm::normalize(Head - Butt)};
+	return {.butt = Butt, .axis = axis, .along = glm::normalize(glm::cross(axis, Across)), .across = Across, .buried = -Butt.y / axis.y};
 }
 
 // the steel pole of the spec standing on a flange; null for any other
@@ -164,6 +214,11 @@ std::optional<double> defaultDepth(Catalog const &Catalogue, PoleSpec const &Spe
 		auto const *pole{Catalogue.FindSteel(Spec.code)};
 		return pole != nullptr ? std::optional{pole->depth} : std::nullopt;
 	}
+	if (Spec.family == PoleFamily::assembly)
+	{
+		auto const *pole{Catalogue.FindAssembly(Spec.code)};
+		return pole != nullptr ? std::optional{pole->depth} : std::nullopt;
+	}
 	return Catalogue.EmbedmentDepth(Spec.family);
 }
 
@@ -186,20 +241,21 @@ void buildFlange(t3d::Model &Model, SteelPole const &Pole)
 	squareBlock(plate, Pole.plate > 0.0 ? Pole.plate : Pole.bolts + 2.0 * plateMargin, foundationProud, foundationProud + plateThickness);
 }
 
-// a block of the pole between two heights (y from the ground), the section of each end given
-void rectangleBlock(t3d::Builder const &Builder, double const Bottom, double const Top, Section const &Low, Section const &High, double const From, double const To)
+// a block of the pole between two heights above its butt, the section of each end given
+void rectangleBlock(t3d::Builder const &Builder, Shaft const &Of, double const Bottom, double const Top, Section const &Low, Section const &High, double const From, double const To)
 {
 	// From/To: the share of the side along the line (x) the block takes, from -1/2 to 1/2 of it
-	auto const corner = [](double const Y, Section const &At, double const X, double const Z) { return glm::dvec3{X * At.along, Y, Z * At.across}; };
+	auto const corner = [&Of](double const Height, Section const &At, double const X, double const Z) {
+		return Of.butt + Of.axis * Height + Of.along * (X * At.along) + Of.across * (Z * At.across);
+	};
 	Builder.Solid({corner(Bottom, Low, From, -0.5), corner(Bottom, Low, To, -0.5), corner(Bottom, Low, To, 0.5), corner(Bottom, Low, From, 0.5), corner(Top, High, From, -0.5),
 	               corner(Top, High, To, -0.5), corner(Top, High, To, 0.5), corner(Top, High, From, 0.5)});
 }
 
-// the shaft of the pole, piece by piece between the heights its shape changes at
-void buildShaft(t3d::Model &Model, PoleProfile const &Profile, double const Depth, std::string const &Material, glm::ivec3 const &Colour)
+// a pole of the structure, piece by piece between the heights its shape changes at
+void buildShaft(t3d::Builder const &Builder, PoleProfile const &Profile, Shaft const &Of)
 {
-	t3d::Builder const builder{Model.Mesh("pole", {}, Material, Colour), 2.0};
-	auto const lowest{Depth - std::min(Depth, buriedShown)};
+	auto const lowest{Of.buried - std::min(Of.buried, buriedShown)};
 	auto breaks{Profile.Breaks()};
 	std::erase_if(breaks, [lowest](double const Height) { return Height < lowest; });
 	breaks.insert(breaks.begin(), lowest);
@@ -214,13 +270,11 @@ void buildShaft(t3d::Model &Model, PoleProfile const &Profile, double const Dept
 		// the sections just inside the piece: a step or an opening starts right at its end
 		auto const low{Profile.At(from + 1e-6)};
 		auto const high{Profile.At(to - 1e-6)};
-		auto const bottom{from - Depth};
-		auto const top{to - Depth};
 		if (low.shape == SectionShape::round)
 		{
-			builder.Frustum({.base = {0.0, bottom, 0.0},
-			                 .axis = {0.0, 1.0, 0.0},
-			                 .length = top - bottom,
+			Builder.Frustum({.base = Of.butt + Of.axis * from,
+			                 .axis = Of.axis,
+			                 .length = to - from,
 			                 .baseRadius = 0.5 * low.across,
 			                 .topRadius = 0.5 * high.across,
 			                 .segments = poleSides,
@@ -231,21 +285,112 @@ void buildShaft(t3d::Model &Model, PoleProfile const &Profile, double const Dept
 		if (Profile.At(0.5 * (from + to)).open)
 		{
 			// the two branches, at the sides of the pole along the line
-			rectangleBlock(builder, bottom, top, low, high, -0.5, -0.5 + branchShare);
-			rectangleBlock(builder, bottom, top, low, high, 0.5 - branchShare, 0.5);
+			rectangleBlock(Builder, Of, from, to, low, high, -0.5, -0.5 + branchShare);
+			rectangleBlock(Builder, Of, from, to, low, high, 0.5 - branchShare, 0.5);
 			continue;
 		}
-		rectangleBlock(builder, bottom, top, low, high, -0.5, 0.5);
+		rectangleBlock(Builder, Of, from, to, low, high, -0.5, 0.5);
 	}
 }
 
-// the half width of the pole square to the line at a height above the ground
-double halfAcross(PoleProfile const &Profile, double const Depth, double const Height)
+// the strut from its foot in the ground to Meets, on the pole it's leant against, out of it the way of Out; nullopt when the pole
+// it's made of is too short to reach there
+std::optional<Shaft> strutShaft(PoleAssembly const &Assembly, double const Length, glm::dvec3 const &Meets, glm::dvec3 const &Out)
 {
-	return 0.5 * Profile.At(Height + Depth).across;
+	auto const rise{Meets.y + Assembly.strutDepth};
+	if (rise >= Length)
+	{
+		return std::nullopt;
+	}
+	auto const butt{Meets + Out * std::sqrt(Length * Length - rise * rise) - glm::dvec3{0.0, rise, 0.0}};
+	return leantShaft(butt, Meets, glm::normalize(glm::cross(Out, glm::dvec3{0.0, 1.0, 0.0})));
 }
 
-bool buildClamp(t3d::Model &Model, Catalog const &Catalogue, std::string const &Code, PoleProfile const &Profile, double const Depth, BuiltPole &Pole)
+// the poles of an assembly set Depth into the ground, its top Height over it, turned by Legs (degrees); empty when they can't
+// meet as it says
+std::vector<Shaft> assemblyShafts(PoleAssembly const &Assembly, PoleProfile const &Profile, double const Depth, double const Height, double const Legs)
+{
+	using enum AssemblyLayout;
+	glm::dvec3 const upright{0.0, 1.0, 0.0};
+	auto const x{turned({1.0, 0.0, 0.0}, upright, radians(Legs))};
+	auto const z{turned({0.0, 0.0, 1.0}, upright, radians(Legs))};
+	auto const butt{Profile.At(0.0)};
+	auto const head{Profile.At(Profile.Length())};
+	std::vector<Shaft> shafts;
+	for (auto const side : {-1.0, 1.0})
+	{
+		if (Assembly.layout == twin)
+		{
+			// face to face all the way up: the bolts of the twins of the catalogues are as long as both of them are wide
+			shafts.push_back(leantShaft(z * (side * 0.5 * butt.across) - upright * Depth, z * (side * 0.5 * head.across) + upright * Height, z));
+		}
+		else if (Assembly.layout != strut)
+		{
+			auto const top{side * 0.5 * (head.along + Assembly.wedge)};
+			auto const foot{top + side * Profile.Length() * std::sin(radians(Assembly.splay))};
+			shafts.push_back(leantShaft(x * foot - upright * Depth, x * top + upright * Height, z));
+		}
+	}
+	if (Assembly.layout == strut)
+	{
+		shafts.push_back({.butt = {0.0, -Depth, 0.0}, .along = x, .across = z, .buried = Depth});
+	}
+	if (Assembly.layout == strut || Assembly.layout == tripod)
+	{
+		auto const meets{Height - Assembly.strutDrop};
+		// on the face of the upright pole; between the tops of a tripod's
+		auto const out{Assembly.layout == strut ? x : -z};
+		auto const face{Assembly.layout == strut ? 0.5 * Profile.At(meets + Depth).along : 0.0};
+		auto const strutPole{strutShaft(Assembly, Profile.Length(), upright * meets + out * face, out)};
+		if (false == strutPole.has_value())
+		{
+			return {};
+		}
+		shafts.push_back(*strutPole);
+	}
+	return shafts;
+}
+
+// the steel holding the poles of a splayed assembly: the wedge between their tops, and the brace
+void buildTies(t3d::Model &Model, PoleAssembly const &Assembly, Structure const &Of, double const Height)
+{
+	if (Assembly.layout != AssemblyLayout::splayed && Assembly.layout != AssemblyLayout::tripod)
+	{
+		return;
+	}
+	t3d::Builder const ties{Model.Mesh("fittings", "pole", {}, steel), 1.0};
+	auto const pointAt = [&Of](std::size_t const Index, double const Y) {
+		auto const &shaft{Of.shafts[Index]};
+		return shaft.butt + shaft.axis * ((Y - shaft.butt.y) / shaft.axis.y);
+	};
+	ties.Bar(pointAt(0, Height - wedgeDrop), pointAt(1, Height - wedgeDrop), tieWidth, tieWidth);
+	if (Assembly.brace > 0.0)
+	{
+		ties.Bar(pointAt(0, Height - Assembly.brace), pointAt(1, Height - Assembly.brace), tieWidth, tieWidth);
+	}
+}
+
+// how far out of the axis of the pole the face of the structure is at a height above the ground, going out the way of Heading
+// (radians)
+double faceOut(Structure const &Of, double const Height, double const Heading)
+{
+	glm::dvec3 const out{std::sin(Heading), 0.0, std::cos(Heading)};
+	double reach{0.0};
+	for (auto const &shaft : Of.shafts)
+	{
+		auto const up{(Height - shaft.butt.y) / shaft.axis.y};
+		if (up > Of.profile.Length())
+		{
+			continue; // a strut ends below
+		}
+		auto const middle{shaft.butt + shaft.axis * up};
+		auto const heading{std::atan2(glm::dot(out, shaft.along), glm::dot(out, shaft.across))};
+		reach = std::max(reach, glm::dot(middle, out) + faceDistance(Of.profile.At(up), heading));
+	}
+	return reach;
+}
+
+bool buildClamp(t3d::Model &Model, Catalog const &Catalogue, std::string const &Code, Structure const &On, BuiltPole &Pole)
 {
 	auto const *clamp{Catalogue.FindClamp(Code)};
 	if (clamp == nullptr)
@@ -254,7 +399,7 @@ bool buildClamp(t3d::Model &Model, Catalog const &Catalogue, std::string const &
 		return false;
 	}
 	auto const y{Pole.height - clamp->drop};
-	auto const face{halfAcross(Profile, Depth, y)};
+	auto const face{faceOut(On, y, 0.0)};
 	t3d::Builder const builder{Model.Mesh("fittings", "pole", {}, steel), 1.0};
 	auto const halfWidth{0.5 * clamp->width};
 	auto const out{face + clamp->offset};
@@ -504,7 +649,7 @@ bool lampsOnHead(PoleSpec const &Spec, BuiltPole const &Pole)
 
 // the lamps of the pole, each on its arm on the side of the pole (on its head when lampsOnHead()), clear
 // below the conductors; false and the error of the pole set when one can't be
-bool buildLamps(Catalog const &Catalogue, PoleSpec const &Spec, PoleProfile const &Profile, BuiltPole &Pole, ModelThere const &LampModels)
+bool buildLamps(Catalog const &Catalogue, PoleSpec const &Spec, Structure const &On, BuiltPole &Pole, ModelThere const &LampModels)
 {
 	if (Spec.lamps.empty())
 	{
@@ -548,7 +693,7 @@ bool buildLamps(Catalog const &Catalogue, PoleSpec const &Spec, PoleProfile cons
 		{
 			y = std::min(y, *clearTop - lampRise(parts, spec));
 		}
-		auto const face{onHead ? 0.0 : faceDistance(Profile.At(y + Pole.depth), heading)};
+		auto const face{onHead ? 0.0 : faceOut(On, y, heading)};
 		glm::dvec3 const foot{std::sin(heading) * face, y, std::cos(heading) * face};
 		Pole.feet.push_back(foot);
 		// light_on01 onwards are the lamps' own, Light_On00 the boxes'
@@ -587,11 +732,11 @@ bool clearOfGround(Catalog const &Catalogue, PoleSpec const &Spec, BuiltPole &Po
 
 // buildLamps(), with a luminaire the model can't take in (a model or a skin that isn't a single word, which the
 // catalogue lets through quoted) the error of the pole rather than an exception out of the load of the scenery
-bool lampsBuilt(Catalog const &Catalogue, PoleSpec const &Spec, PoleProfile const &Profile, BuiltPole &Pole, ModelThere const &LampModels)
+bool lampsBuilt(Catalog const &Catalogue, PoleSpec const &Spec, Structure const &On, BuiltPole &Pole, ModelThere const &LampModels)
 {
 	try
 	{
-		return buildLamps(Catalogue, Spec, Profile, Pole, LampModels);
+		return buildLamps(Catalogue, Spec, On, Pole, LampModels);
 	}
 	catch (std::invalid_argument const &Error)
 	{
@@ -776,13 +921,11 @@ PoleSpec Normalized(PoleSpec const &Spec)
 	{
 		spec.depth = std::round(*spec.depth * 100.0) / 100.0;
 	}
+	// only an assembly has poles to turn under its fittings
+	spec.legs = spec.family == PoleFamily::assembly ? wholeTurn(spec.legs) : 0.0;
 	for (auto &lamp : spec.lamps)
 	{
-		lamp.heading = wholeDegrees(lamp.heading - 360.0 * std::floor(lamp.heading / 360.0));
-		if (lamp.heading >= 360.0)
-		{
-			lamp.heading -= 360.0;
-		}
+		lamp.heading = wholeTurn(lamp.heading);
 		if (lamp.tilt.has_value())
 		{
 			lamp.tilt = wholeDegrees(*lamp.tilt);
@@ -791,6 +934,24 @@ PoleSpec Normalized(PoleSpec const &Spec)
 		lamp.turn = wholeDegrees(lamp.turn);
 	}
 	return spec;
+}
+
+double AssemblyHeight(PoleAssembly const &Assembly, ZnPole const &Of, double const Depth)
+{
+	return Of.length * std::cos(radians(Assembly.splay)) - Depth;
+}
+
+double LegsToward(AssemblyLayout const Layout, double const Yaw, double const PullX, double const PullZ)
+{
+	if (Layout == AssemblyLayout::twin || std::hypot(PullX, PullZ) < noPull)
+	{
+		return 0.0;
+	}
+	// the turn laying x along the pull; the strut of a tripod stands towards -z, a quarter further
+	auto const toward{std::atan2(-PullZ, PullX) * 180.0 / std::numbers::pi};
+	auto const turn{wholeTurn(toward - Yaw - (Layout == AssemblyLayout::tripod ? 90.0 : 0.0))};
+	// a splayed pole turned half round is the same pole
+	return Layout == AssemblyLayout::splayed && turn >= 180.0 ? turn - 180.0 : turn;
 }
 
 BuiltPole BuildPole(Catalog const &Catalogue, PoleSpec const &Asked, ModelThere const &LampModels)
@@ -817,8 +978,23 @@ BuiltPole BuildPole(Catalog const &Catalogue, PoleSpec const &Asked, ModelThere 
 		return pole;
 	}
 	pole.depth = *depth;
-	pole.height = HeightAboveGround(*profile, *depth);
-	buildShaft(pole.model, *profile, *depth, spec.material, shaftColour(Catalogue, spec));
+	auto const *const assembly{spec.family == PoleFamily::assembly ? Catalogue.FindAssembly(spec.code) : nullptr};
+	pole.height = assembly != nullptr ? AssemblyHeight(*assembly, *Catalogue.FindZn(assembly->of), *depth) : HeightAboveGround(*profile, *depth);
+	Structure const structure{*profile, assembly != nullptr ? assemblyShafts(*assembly, *profile, *depth, pole.height, spec.legs) : std::vector{uprightShaft(*depth)}};
+	if (structure.shafts.empty())
+	{
+		pole.error = std::format("the strut of the pole {} is too short to reach it", spec.code);
+		return pole;
+	}
+	t3d::Builder const shaftBuilder{pole.model.Mesh("pole", {}, spec.material, shaftColour(Catalogue, spec)), 2.0};
+	for (auto const &shaft : structure.shafts)
+	{
+		buildShaft(shaftBuilder, *profile, shaft);
+	}
+	if (assembly != nullptr)
+	{
+		buildTies(pole.model, *assembly, structure, pole.height);
+	}
 	if (flange != nullptr)
 	{
 		buildFlange(pole.model, *flange);
@@ -826,13 +1002,13 @@ BuiltPole BuildPole(Catalog const &Catalogue, PoleSpec const &Asked, ModelThere 
 	auto built{true};
 	if (spec.fitting == Fitting::clamp)
 	{
-		built = buildClamp(pole.model, Catalogue, spec.fittingCode, *profile, *depth, pole);
+		built = buildClamp(pole.model, Catalogue, spec.fittingCode, structure, pole);
 	}
 	else if (spec.fitting == Fitting::crossarm)
 	{
 		built = buildCrossarm(pole.model, Catalogue, spec.fittingCode, pole);
 	}
-	built = built && lampsBuilt(Catalogue, spec, *profile, pole, LampModels) && clearOfGround(Catalogue, spec, pole) && finiteText(pole);
+	built = built && lampsBuilt(Catalogue, spec, structure, pole, LampModels) && clearOfGround(Catalogue, spec, pole) && finiteText(pole);
 	if (false == built)
 	{
 		pole.model = t3d::Model{};

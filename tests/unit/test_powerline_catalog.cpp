@@ -515,3 +515,39 @@ TEST_CASE("power line catalogue: a catalogue beside the models adds its sources 
 	catalogue.ParseBeside(luminaireLine("Q1", "src=b"), "models/other/powerline_catalog.txt");
 	CHECK(catalogue.FindLuminaire("Q1") != nullptr);
 }
+
+TEST_CASE("power line catalogue: the poles of several ZN poles are there in every length, their strength where a source gives it")
+{
+	auto const catalogue{realCatalogue()};
+	CHECK(catalogue.Assemblies().size() == 13);
+	for (std::string const kind : {"ZNb-", "ZNp-", "ZNr-", "ZNrp-"})
+	{
+		for (std::string const length : {"9", "10", "12"})
+		{
+			INFO(kind, length);
+			auto const *const pole{catalogue.FindAssembly(kind + length)};
+			REQUIRE(pole != nullptr);
+			CHECK(pole->of == "ZN" + length + "/200");
+			CHECK(pole->depth == doctest::Approx(1.9));
+			CHECK_FALSE(pole->info.check.empty());
+		}
+	}
+	CHECK(catalogue.FindAssembly("ZNb-10")->forceAlong == doctest::Approx(4540.0));
+	CHECK(catalogue.FindAssembly("ZNr-10")->forceAlong == doctest::Approx(14720.0));
+	CHECK(catalogue.FindAssembly("ZNrp-10")->forceAlong == 0.0);
+}
+
+TEST_CASE("power line catalogue: a pole of several poles with a wrong layout, pole, lean or force is reported")
+{
+	std::string const zn{"pole_zn Z length=10 top_a=100 top_b=150 base_c=170 base_d=250 force_x=246 force_y=135 mass=615 openings_from=0.21 openings_to=0.70 openings=9 tie=60 src=a\n"};
+	powerline::Catalog catalogue;
+	catalogue.Parse(withSource(zn + "pole_assembly A1 layout=twin of=Z depth=1.9 force_x=440 force_y=222 src=a\n"
+	                                "pole_assembly A2 layout=square of=Z depth=1.9 src=a\n"
+	                                "pole_assembly A3 layout=twin of=other depth=1.9 src=a\n"
+	                                "pole_assembly A4 layout=splayed of=Z depth=1.9 splay=40 wedge=80 src=a\n"
+	                                "pole_assembly A5 layout=strut of=Z depth=1.9 src=a\n"
+	                                "pole_assembly A6 layout=twin of=Z depth=1.9 force_x=440 src=a\n"
+	                                "pole_assembly A1 layout=twin of=Z depth=1.9 src=a\n"));
+	CHECK(errorLinesOf(catalogue) == std::vector<std::size_t>{4, 5, 6, 7, 7, 8, 9});
+	CHECK(catalogue.Assemblies().size() == 1);
+}

@@ -298,6 +298,31 @@ std::optional<std::array<int, 3>> hexColour(std::string_view const Text)
 
 } // namespace
 
+std::optional<AssemblyLayout> layoutOf(std::string_view const Name)
+{
+	using enum AssemblyLayout;
+	if (Name == "twin")
+	{
+		return twin;
+	}
+	if (Name == "strut")
+	{
+		return strut;
+	}
+	if (Name == "splayed")
+	{
+		return splayed;
+	}
+	if (Name == "tripod")
+	{
+		return tripod;
+	}
+	return std::nullopt;
+}
+
+// the steepest the poles of a splayed one lean off the plumb (degrees): past it, it's most likely misread
+double constexpr mostSplay{20.0};
+
 // a line being read: its words by their keys, and what of them was taken
 struct Catalog::Line
 {
@@ -478,6 +503,7 @@ void Catalog::parseLine(std::string_view Text, std::size_t const Number)
 	using adder = void (Catalog::*)(Line &);
 	static std::map<std::string, adder, std::less<>> const adders{
 	    {"source", &Catalog::addSource},       {"pole_spun", &Catalog::addSpun},      {"pole_zn", &Catalog::addZn},          {"pole_lighting", &Catalog::addLighting}, {"pole_steel", &Catalog::addSteel}, {"arm", &Catalog::addArm},
+	    {"pole_assembly", &Catalog::addAssembly},
 	    {"conductor", &Catalog::addConductor}, {"luminaire", &Catalog::addLuminaire}, {"embedment", &Catalog::addEmbedment}, {"clearance", &Catalog::addClearance},
 	                                                                    {"clamp", &Catalog::addClamp},     {"crossarm", &Catalog::addCrossarm},     {"photometry", &Catalog::addPhotometry}};
 	if (beside && entry.kind != "source" && entry.kind != "luminaire")
@@ -679,6 +705,59 @@ void Catalog::addSteel(Line &Entry)
 	}
 	namedSources.emplace_back(Entry.number, pole.info.source);
 	steelList.push_back(std::move(pole));
+}
+
+void Catalog::addAssembly(Line &Entry)
+{
+	using enum AssemblyLayout;
+	PoleAssembly pole;
+	pole.info = Entry.info();
+	auto const name{Entry.text("layout")};
+	auto const layout{layoutOf(name)};
+	if (false == layout.has_value() && false == name.empty())
+	{
+		Entry.error(std::format("pole_assembly {}: the layout is twin, strut, splayed or tripod, not {}", pole.info.code, name));
+	}
+	pole.layout = layout.value_or(twin);
+	pole.of = Entry.text("of");
+	if (false == pole.of.empty() && FindZn(pole.of) == nullptr)
+	{
+		Entry.error(std::format("pole_assembly {}: the pole {} it's made of isn't a pole_zn above it", pole.info.code, pole.of));
+	}
+	pole.depth = Entry.positive("depth", 1.0);
+	if (pole.layout == splayed || pole.layout == tripod)
+	{
+		pole.splay = Entry.positive("splay", 1.0);
+		pole.wedge = Entry.value("wedge", millimetre, 0.0);
+		pole.brace = Entry.value("brace", 1.0, 0.0, false);
+	}
+	if (pole.layout == strut || pole.layout == tripod)
+	{
+		pole.strutDrop = Entry.positive("strut_drop", 1.0);
+		pole.strutDepth = Entry.positive("strut_depth", 1.0);
+	}
+	pole.forceAlong = Entry.value("force_x", decanewton, 0.0, false);
+	pole.forceAcross = Entry.value("force_y", decanewton, 0.0, false);
+	if (Entry.failed)
+	{
+		return;
+	}
+	if (pole.splay > mostSplay || pole.wedge < 0.0 || pole.brace < 0.0)
+	{
+		Entry.error(std::format("pole_assembly {}: its poles lean more than {} degrees, or its wedge or brace is below 0", pole.info.code, mostSplay));
+		return;
+	}
+	if (pole.forceAlong < 0.0 || pole.forceAcross < 0.0 || (pole.forceAlong > 0.0) != (pole.forceAcross > 0.0))
+	{
+		Entry.error(std::format("pole_assembly {}: its forces are given both, above 0, or neither", pole.info.code));
+		return;
+	}
+	if (repeated(Entry, assemblyList))
+	{
+		return;
+	}
+	namedSources.emplace_back(Entry.number, pole.info.source);
+	assemblyList.push_back(std::move(pole));
 }
 
 void Catalog::addArm(Line &Entry)
@@ -976,6 +1055,11 @@ SteelPole const *Catalog::FindSteel(std::string_view Code) const
 LightingPole const *Catalog::FindLighting(std::string_view Code) const
 {
 	return findCode(lightingList, Code);
+}
+
+PoleAssembly const *Catalog::FindAssembly(std::string_view Code) const
+{
+	return findCode(assemblyList, Code);
 }
 
 Arm const *Catalog::FindArm(std::string_view Code) const

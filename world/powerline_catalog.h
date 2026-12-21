@@ -74,6 +74,32 @@ struct ZnPole
 	double tie{0.0}; // m, the concrete between two openings
 };
 
+// how a pole of the line is put together of several ZN poles
+enum class AssemblyLayout
+{
+	twin, // two poles bolted side by side
+	strut, // an upright pole with another leant against it
+	splayed, // two poles joined at their tops, their feet apart
+	tripod // a splayed one with a pole leant against its top
+};
+
+// a pole of the line put together of ZN poles of one kind. In its own axes the feet of a splayed one are apart along x, the
+// strut of an upright pole stands towards +x, the one of a tripod towards -z
+struct PoleAssembly
+{
+	EntryInfo info;
+	AssemblyLayout layout{AssemblyLayout::twin};
+	std::string of; // the code of the ZN pole
+	double depth{0.0}; // m in the ground, plumb
+	double splay{0.0}; // degrees the poles of a splayed one lean off the plumb
+	double wedge{0.0}; // m between the tops of them
+	double brace{0.0}; // m below the top of the bar between them; 0: none
+	double strutDrop{0.0}; // m below the top the strut meets the pole
+	double strutDepth{0.0}; // m the strut is in the ground, plumb
+	double forceAlong{0.0}; // N at the top, along x; 0: the source doesn't give it
+	double forceAcross{0.0}; // N
+};
+
 // a spun lighting pole: a cone with a thicker butt up to the step, a door to the box in it
 struct LightingPole
 {
@@ -234,7 +260,8 @@ enum class PoleFamily
 	spun,
 	zn,
 	lighting,
-	steel
+	steel,
+	assembly
 };
 
 struct Embedment
@@ -322,6 +349,10 @@ class Catalog
 	{
 		return steelList;
 	}
+	std::vector<PoleAssembly> const &Assemblies() const
+	{
+		return assemblyList;
+	}
 	std::vector<Arm> const &Arms() const
 	{
 		return armList;
@@ -368,6 +399,7 @@ class Catalog
 	ZnPole const *FindZn(std::string_view Code) const;
 	LightingPole const *FindLighting(std::string_view Code) const;
 	SteelPole const *FindSteel(std::string_view Code) const;
+	PoleAssembly const *FindAssembly(std::string_view Code) const;
 	Arm const *FindArm(std::string_view Code) const;
 	Conductor const *FindConductor(std::string_view Code) const;
 	Luminaire const *FindLuminaire(std::string_view Code) const;
@@ -389,6 +421,7 @@ class Catalog
 	void addZn(Line &Entry);
 	void addLighting(Line &Entry);
 	void addSteel(Line &Entry);
+	void addAssembly(Line &Entry);
 	void addArm(Line &Entry);
 	void addConductor(Line &Entry);
 	void addLuminaire(Line &Entry);
@@ -405,6 +438,7 @@ class Catalog
 	std::vector<ZnPole> znList;
 	std::vector<LightingPole> lightingList;
 	std::vector<SteelPole> steelList;
+	std::vector<PoleAssembly> assemblyList;
 	std::vector<Arm> armList;
 	std::vector<Conductor> conductorList;
 	std::vector<Luminaire> luminaireList;

@@ -23,6 +23,12 @@
 #                  (diameters), wall mm; mass kg; moment (the allowed bending moment at the foot, optional) kNm; door
 #                  (height x width, bottom above the ground) mm; colour (RRGGBB, optional: of a finish other than
 #                  galvanised steel)
+#   pole_assembly  a pole of the line of several ZN poles: of, the pole_zn (above it) they are; layout twin (two side by side),
+#                  strut (one with another leant against it), splayed (two joined at the top, the feet apart) or tripod (a
+#                  splayed one with a strut); depth m, in the ground; splay degrees, how far each of the splayed ones leans off
+#                  the plumb; wedge mm, between their tops; brace m below the top, the bar between them, optional; strut_drop m
+#                  below the top, where the strut meets the pole; strut_depth m, the strut in the ground; force_x (the way the
+#                  feet of a splayed one are apart, along the line for a twin), force_y daN, both or neither
 #   arm            reach (W) cm; tilt degrees (0 to 45); height (H) cm; mass kg; tube (diameter) mm; vertical (straight
 #                  part) mm; bend (radius) mm
 #   conductor      cores; area (one core, aluminium) mm2; diameter mm; mass kg/km; modulus MPa; expansion 1/K;
@@ -67,6 +73,12 @@ source simulator url="https://github.com/MaSzyna-EU07/maszyna" title="A conventi
 source spectrum_streetos url="https://sklep.elektrospark.pl/upload/m/download/18671637/streetos-100w-uliczna-sli027015nw-pw.pdf" title="Spectrum LED: STREETOS 100 W, karta katalogowa"
 source elektromontaz_pc3 url="https://www.elektromontaz.com.pl/storage/file/core_files/2020/7/2/3c71ee6c32ded89180ed8abe580495ff/Katalog_2020A.pdf" title="Elektromontaz Rzeszow: katalog 2020, slupy stalowe okragle S-60...S-120PC-3, strona 32"
 source rms_sso url="https://www.rms.com.pl/obrazki/dokumenty/slupy_oswietleniowe.pdf" title="RMS: slupy oswietleniowe stalowe okragle SSO, tabele i fundamenty FBw/FS"
+source sicame_marks url="https://sicame.pl/docs/Album%20przylaczy%20napowietrznych%20i%20kablowych_light-marzec2014.pdf" title="Sicame: album przylaczy, oznaczenia slupow ZN (b blizniaczy, p z podpora, r rozkraczny)"
+source ensto_nn2018 url="https://static.ensto.com/files/brochures/katalog-do-projektowania-linii-nn---wrzesie-2018.pdf" title="Ensto: katalog linii nn, wrzesien 2018: RPPb/ZN, sruby M20 zblizniaczenia"
+source arcadia_nn url="https://www.arcadiasoft.pl/NetHelp/ArCADia-SIECI-ELEKTRYCZNE/WordDocuments/supenergetyczny.htm" title="ArCADia: slup energetyczny, funkcje, rodzaje konstrukcji, glebokosci zakopania"
+source sowos_slup url="https://bcpw.bg.pw.edu.pl/Content/4588/PDF/03sowos_slup.pdf" title="Slupy rozkraczne i A-owe, par. 6 i 7: pochylenie zerdzi 3,5 do 5 stopni, szczebel, podpora 1 m pod wierzcholkiem"
+source ise_zn10 url="https://forum.ise.pl/t/wytrzymalosc-statyczna-slupa-a-owego-zn-10/14028" title="Forum ISE: wytrzymalosc slupa A-owego ZN 10, takze z rozporka RS-15"
+source lsse_sst url="https://lsse.eu/wp-content/uploads/2020/06/za%C5%82%C4%85cznik-nr-10-SST.pdf" title="LSSE: specyfikacja, rodzaje slupow, rozkraczny z podpora (ON, RKK)"
 source rosa_sal_shop url="https://www.elektriko.pl/rosa/slupy-aluminiowe-proste" title="Elektriko: Rosa, slupy aluminiowe proste, tabele: wymiary podstawy 224/180/8"
 source rosa_sal3_b60 url="https://rosa.pl/produkt/sal-3-b60" title="Rosa: slup aluminiowy prosty SAL-3/B60"
 source rosa_sal35_b60 url="https://www.twojaelektra.pl/slup-alum-sal-3-5-b60-anodowany-inox-fundament-b,3,1687826,612980" title="ElektRa: Rosa SAL-3,5/B60, dane techniczne"
@@ -158,6 +170,26 @@ pole_zn ZN12/200 length=12.0 top_a=100 top_b=150 base_c=184 base_d=270 force_x=2
 pole_zn ZN9/300 length=9.2 top_a=120 top_b=170 base_c=185 base_d=262 force_x=384 force_y=233 mass=710 openings_from=0.21 openings_to=0.70 openings=9 tie=100 src=strunobet_zn check="openings measured off the drawing"
 pole_zn ZN10/300 length=10.0 top_a=120 top_b=170 base_c=190 base_d=270 force_x=376 force_y=224 mass=810 openings_from=0.21 openings_to=0.70 openings=9 tie=100 src=strunobet_zn check="openings measured off the drawing"
 pole_zn ZN12/300 length=12.0 top_a=120 top_b=170 base_c=204 base_d=290 force_x=379 force_y=231 mass=1060 openings_from=0.21 openings_to=0.70 openings=9 tie=100 src=strunobet_zn check="openings measured off the drawing"
+
+# Poles of a line of two or three ZN poles, as the low voltage lines on ZN poles have them: b twin (blizniaczy), p with a strut
+# (z podpora), r splayed (rozkraczny, the A pole), rp splayed with a strut (the tripod, trojnog); the marks b, p and r are those
+# of sicame_marks. The cards of the old albums aren't to be had, so the shapes are put together of what the sources give: the
+# depths of arcadia_nn (1.9 m, the strut 1.4 of its 1.3 to 1.6 m), the lean of the splayed poles (5 of 3.5 to 5 degrees), the
+# wedge of 80 mm between their tops, the brace at 31 % of the way down and the strut met 1 m below the top of sowos_slup, which
+# writes of wooden poles. The strut is as long as the pole, so its slope follows. A strength no source gives is left out
+pole_assembly ZNb-9 layout=twin of=ZN9/200 depth=1.9 force_x=440 force_y=222 src=ensto_nn2018 check="depth of arcadia_nn; the forces of the branching pole RPPb-9/ZN"
+pole_assembly ZNb-10 layout=twin of=ZN10/200 depth=1.9 force_x=454 force_y=222 src=ensto_nn2018 check="depth of arcadia_nn; the forces of the branching pole RPPb-10/ZN"
+pole_assembly ZNb-12 layout=twin of=ZN12/200 depth=1.9 force_x=454 force_y=226 src=ensto_nn2018 check="depth of arcadia_nn; the forces of the branching pole RPPb-12/ZN"
+pole_assembly ZNp-9 layout=strut of=ZN9/200 depth=1.9 strut_drop=1.0 strut_depth=1.4 src=arcadia_nn check="where the strut meets the pole of sowos_slup; its slope follows from its length; no strength"
+pole_assembly ZNp-10 layout=strut of=ZN10/200 depth=1.9 strut_drop=1.0 strut_depth=1.4 src=arcadia_nn check="where the strut meets the pole of sowos_slup; its slope follows from its length; no strength"
+pole_assembly ZNp-12 layout=strut of=ZN12/200 depth=1.9 strut_drop=1.0 strut_depth=1.4 src=arcadia_nn check="where the strut meets the pole of sowos_slup; its slope follows from its length; no strength"
+pole_assembly ZNr-9 layout=splayed of=ZN9/200 depth=1.9 splay=5 wedge=80 src=arcadia_nn check="lean and wedge of sowos_slup; no strength"
+pole_assembly ZNr-10 layout=splayed of=ZN10/200 depth=1.9 splay=5 wedge=80 force_x=1472 force_y=222 src=ise_zn10 check="lean and wedge of sowos_slup; the forces told on a forum"
+pole_assembly ZNr-12 layout=splayed of=ZN12/200 depth=1.9 splay=5 wedge=80 src=arcadia_nn check="lean and wedge of sowos_slup; no strength"
+pole_assembly ZNr-10/RS15 layout=splayed of=ZN10/200 depth=1.9 splay=5 wedge=80 brace=2.5 force_x=1766 force_y=222 src=ise_zn10 check="lean, wedge and brace of sowos_slup; the forces told on a forum, the lower of the two for its footing"
+pole_assembly ZNrp-9 layout=tripod of=ZN9/200 depth=1.9 splay=5 wedge=80 strut_drop=0.3 strut_depth=1.4 src=lsse_sst check="lean and wedge of sowos_slup, where the strut meets the tops estimated; no strength"
+pole_assembly ZNrp-10 layout=tripod of=ZN10/200 depth=1.9 splay=5 wedge=80 strut_drop=0.3 strut_depth=1.4 src=lsse_sst check="lean and wedge of sowos_slup, where the strut meets the tops estimated; no strength"
+pole_assembly ZNrp-12 layout=tripod of=ZN12/200 depth=1.9 splay=5 wedge=80 strut_drop=0.3 strut_depth=1.4 src=lsse_sst check="lean and wedge of sowos_slup, where the strut meets the tops estimated; no strength"
 
 # Spun lighting poles EOP with the thickened butt for the fuse and connection box, a head for the arm.
 # The step is 3500 mm above the butt as the drawing gives it; the door of the box is 400 mm high, its bottom 2210 mm

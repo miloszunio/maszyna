@@ -25263,6 +25263,33 @@ msgstr "Żelbetowy (ZN)"
 msgid "Concrete lighting (EOP)"
 msgstr "Oświetleniowy betonowy (EOP)"
 
+msgid "Several ZN poles"
+msgstr "Z kilku żerdzi ŻN"
+
+msgid "Where it stands##poweruse"
+msgstr "Gdzie się go stawia##poweruse"
+
+msgid "In the straight, where one pole is too weak, and where a line branches off"
+msgstr "Na prostej, gdzie jedna żerdź jest za słaba, i na odgałęzieniu"
+
+msgid "On a small bend and at the end of a line; the strut on the side the conductors pull to"
+msgstr "Na niewielkim załomie i na końcu linii; podpora po stronie, w którą ciągną przewody"
+
+msgid "On a bend, at the end of a line, where it branches off or is anchored"
+msgstr "Na załomie, na końcu linii, na odgałęzieniu i jako odporowy"
+
+msgid "Where a line is anchored on a bend, or branches off in more than one way"
+msgstr "Jako odporowy na załomie albo przy odgałęzieniu w kilku kierunkach"
+
+msgid "Its strength isn't known: it isn't checked"
+msgstr "Wytrzymałość nieznana: nie jest sprawdzana"
+
+msgid "Turn of the legs (deg)##selectedlegs"
+msgstr "Obrót nóg (st.)##selectedlegs"
+
+msgid "The poles it's made of turned under the fittings of the conductors: the pole tool turns them towards the pull of the conductors as the line goes on"
+msgstr "Obrót żerdzi pod osprzętem przewodów: narzędzie słupa samo ustawia je w stronę naciągu przewodów, gdy linia idzie dalej"
+
 msgid "Metal lighting (steel, aluminium)"
 msgstr "Oświetleniowy metalowy (stal, aluminium)"
 

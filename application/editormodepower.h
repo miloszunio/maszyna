@@ -239,6 +239,7 @@ struct power_editor
 
 	void render_low_page();
 	void render_pole_options();
+	void render_assembly_use() const;
 	void render_wire_options();
 	void render_pole_selection(powerpole_node &Pole);
 	void render_lean(powerpole_node &Pole);
