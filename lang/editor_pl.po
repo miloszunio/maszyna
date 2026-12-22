@@ -4113,6 +4113,54 @@ msgstr "Zaznaczanie, Wstawianie, Pędzel, Wypełnianie obszaru, Kopiuj do banku"
 msgid "Select: add a point, or take it out"
 msgstr "Zaznaczanie: dodaj punkt do zaznaczenia albo go z niego zdejmij"
 
+msgid "LMB on a pole or a line"
+msgstr "LPM na słupie lub linii"
+
+msgid "Select: picks it; its own settings are in the tool options"
+msgstr "Zaznaczanie: wybiera go; jego ustawienia są w opcjach narzędzia"
+
+msgid "Shift+Del"
+msgstr "Shift+Del"
+
+msgid "The selected pole goes with the whole lines hung on it; Del takes only its spans"
+msgstr "Usuwa zaznaczony słup razem z całymi liniami, które na nim wiszą; Del usuwa tylko jego przęsła"
+
+msgid "LMB while putting up poles"
+msgstr "LPM przy stawianiu słupów"
+
+msgid "The pole goes there and the line runs on to it; on a pole already standing: the line runs on to that one"
+msgstr "Stawia słup i ciągnie do niego linię; na stojącym już słupie: linia idzie dalej do niego"
+
+msgid "LMB, LMB... on poles"
+msgstr "LPM, LPM... na słupach"
+
+msgid "Conductor: hung from pole to pole"
+msgstr "Przewód: wieszany od słupa do słupa"
+
+msgid "Enter or Esc"
+msgstr "Enter lub Esc"
+
+msgid "Pole, conductor: ends the line; the next pole starts a new one"
+msgstr "Słup, przewód: kończy linię; następny słup zaczyna nową"
+
+msgid "LMB, LMB along a road"
+msgstr "LPM, LPM wzdłuż drogi"
+
+msgid "Row of poles: where it starts, on the side the poles stand on, and where it ends"
+msgstr "Rząd słupów: początek, po stronie, po której mają stać słupy, i koniec"
+
+msgid "LMB, LMB... with \"Along a road\" off"
+msgstr "LPM, LPM... przy wyłączonym „Wzdłuż drogi”"
+
+msgid "Row of poles: each click a point of the line, such as a fence; Enter puts the poles down along it"
+msgstr "Rząd słupów: każde kliknięcie to punkt linii, np. parkanu; Enter stawia słupy wzdłuż niej"
+
+msgid "Esc twice"
+msgstr "Dwa razy Esc"
+
+msgid "Drops the row or the line going on, then back to the select tool"
+msgstr "Porzuca rząd albo kończy linię w toku, a potem wraca do narzędzia wyboru"
+
 msgid "Signalling / objects along the track"
 msgstr "SRK / obiekty wzdłuż toru"
 
