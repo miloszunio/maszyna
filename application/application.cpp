@@ -55,6 +55,7 @@ http://mozilla.org/MPL/2.0/.
 
 #include <chrono>
 #include "utilities/translation.h"
+#include "rendering/common/watersurroundings.h"
 
 #ifdef _WIN32
 #pragma comment(lib, "dsound.lib")
@@ -737,6 +738,9 @@ int eu07_application::run()
 		Timer::subsystem.loop_terrain.start();
 		if (simulation::is_ready && EditorTerrain.active())
 			EditorTerrain.update(Global.pCamera.Pos);
+		// and the map of the water around the camera, for the fog over the water (gfx.water.fog)
+		if (simulation::is_ready)
+			gfx::water_surroundings::instance().update(simulation::Region, Global.pCamera.Pos);
 		Timer::subsystem.loop_terrain.stop();
 
 		Timer::subsystem.loop_tasks.start();

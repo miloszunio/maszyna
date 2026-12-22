@@ -47,6 +47,8 @@ add_executable(${UNIT_TESTS_NAME}
 	"${CMAKE_SOURCE_DIR}/environment/waterice.cpp"
 	# and the fog over the water, as the air and the water make it
 	"${CMAKE_SOURCE_DIR}/environment/waterfog.cpp"
+	# and the map of the water around a place, which tells that fog where to lie
+	"${CMAKE_SOURCE_DIR}/environment/watermap.cpp"
 	# the answer of the live weather read into a report
 	"${CMAKE_SOURCE_DIR}/environment/liveweatherreport.cpp"
 	# and the weather made of the climate of a place
