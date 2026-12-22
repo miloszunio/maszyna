@@ -61,7 +61,7 @@
 	      {"Ctrl held", "Build: straight ahead"},
 	      {"Shift+LMB", "Select: add a point, or take it out"}}},
 	    {"Power lines",
-	     {{"LMB on a pole or a line", "Select: picks it; its own settings are in the tool options"},
+	     {{"LMB on a pole or a line", "Select: picks it; its settings are in the inspector"},
 	      {"Shift+Del", "The selected pole goes with the whole lines hung on it; Del takes only its spans"},
 	      {"LMB while putting up poles", "The pole goes there and the line runs on to it; on a pole already standing: the line runs on to that one"},
 	      {"LMB, LMB... on poles", "Conductor: hung from pole to pole"},

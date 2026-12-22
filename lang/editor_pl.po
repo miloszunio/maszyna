@@ -4116,8 +4116,8 @@ msgstr "Zaznaczanie: dodaj punkt do zaznaczenia albo go z niego zdejmij"
 msgid "LMB on a pole or a line"
 msgstr "LPM na słupie lub linii"
 
-msgid "Select: picks it; its own settings are in the tool options"
-msgstr "Zaznaczanie: wybiera go; jego ustawienia są w opcjach narzędzia"
+msgid "Select: picks it; its settings are in the inspector"
+msgstr "Zaznaczanie: wybiera go; jego ustawienia są w inspektorze"
 
 msgid "Shift+Del"
 msgstr "Shift+Del"
