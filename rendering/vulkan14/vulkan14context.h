@@ -389,6 +389,8 @@ struct weather_resources
 	std::array<std::shared_ptr<image>, 2> fog_scattering;
 	int fog_current{0};
 	std::shared_ptr<image> fog_integrated;
+	// diagnostics: what the cells of fog_inject.comp did, totals the shader adds to (seen by the cpu)
+	buffer fog_diag;
 	compute_kernel noise;
 	compute_kernel march;
 	compute_kernel temporal;

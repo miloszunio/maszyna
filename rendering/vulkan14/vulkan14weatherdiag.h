@@ -66,6 +66,8 @@ struct weather_diag
 	std::atomic<std::uint64_t> clusteroutside{0};
 	std::atomic<std::uint64_t> weatheroutside{0};
 	std::atomic<std::uint64_t> computeoutside{0};
+	// the totals fog_inject.comp adds to on the gpu (16 of 32 bits, they wrap), null until the buffer is made
+	std::uint32_t const *fogcells{nullptr};
 
 	// the blocks of a bind checked against the part of the ring of the slot: Base, Size bytes
 	void check(std::uint64_t const Base, std::uint64_t const Size, std::uint32_t const Scene, std::uint32_t const Light, std::uint32_t const Cluster, std::uint32_t const Weather, bool const Compute)
@@ -90,9 +92,21 @@ struct weather_diag
 		}
 	}
 
+	std::string cells_text() const
+	{
+		if (fogcells == nullptr)
+		{
+			return "diag fog cells: no buffer\n";
+		}
+		auto const *c{fogcells};
+		return std::format("diag fog cells: dispatches {}, grid x sum {}, sampled {}, hidden copies {}, history found {}, history not a number {}, history thick {}, fog in the cell {}, sunlit {}, dark {}, "
+		                   "result thick {}, blended {}, haze seen {}, clouds in the cell {}\n",
+		                   c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13]);
+	}
+
 	std::string text() const
 	{
-		return std::format("diag weather: frames {}, no fog in the block {}, horizon on gpu {}, cloud shadows {}; haze {:.6f}, ground fog {:.6f}, sun share {:.3f}, height {:.1f}, atmosphere {:.2f}\n"
+		return cells_text() + std::format("diag weather: frames {}, no fog in the block {}, horizon on gpu {}, cloud shadows {}; haze {:.6f}, ground fog {:.6f}, sun share {:.3f}, height {:.1f}, atmosphere {:.2f}\n"
 		                   "diag views: {}, pyramid of the frame before {}, occlusion {}; clouds {} (continue {}, interleaved {}), moved {:.2f} m (most {:.2f}); fog {} (continue {}, temporal {}, occluded {}, no block {}), moved {:.2f} m (most {:.2f})\n"
 		                   "diag main pass: {}, fog volume given {}; sky {} (none {}, view {}, panorama {})\n"
 		                   "diag binds: {} ({} compute); outside the slot: scene {}, light {}, cluster {}, weather {}, compute binds {}\n",

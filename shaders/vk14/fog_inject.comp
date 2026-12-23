@@ -25,6 +25,12 @@ layout(set = COMPUTE_SET, binding = 1) uniform sampler3D fog_history;
 // the depth pyramid of the main view of the last frame (hiz_build.comp: the farthest depth of what a texel covers, reversed, 0 the
 // sky); read only with occlusion.x set
 layout(set = COMPUTE_SET, binding = 3) uniform sampler2D occlusion_depth;
+// diagnostics: totals of what the cells did, one cell in 1024 counted
+layout(std430, set = COMPUTE_SET, binding = 4) buffer diag_block
+{
+	uint diag_counts[16];
+};
+#define DIAG(Index) if (counted) atomicAdd(diag_counts[Index], 1U)
 
 layout(set = PASS_SET, binding = SHADOW_TEX) uniform sampler2DArrayShadow shadowmap;
 layout(set = PASS_SET, binding = HEADLIGHT_TEX) uniform sampler2D headlightmap;
@@ -326,8 +332,15 @@ const float FOG_CELL_MAX = 65504.0;
 void main()
 {
 	ivec3 cell = ivec3(gl_GlobalInvocationID);
+	if (cell == ivec3(0))
+	{
+		atomicAdd(diag_counts[0], 1U);
+		atomicAdd(diag_counts[1], uint(grid.x));
+	}
 	if (any(greaterThanEqual(cell, grid)))
 		return;
+	bool counted = ((cell.x & 15) == 0) && ((cell.y & 15) == 0) && ((cell.z & 3) == 0);
+	DIAG(2);
 	// the previous frame, where the middle of the cell was then: the cells of the history hold what the cells were on the whole,
 	// not at the point they were sampled at
 	float share = options.x;
@@ -337,9 +350,21 @@ void main()
 	vec4 history = found ? textureLod(fog_history, previous, 0.0) : vec4(0.0);
 	// a history which isn't a number is left out, the cell is worked out anew
 	if (any(isnan(history)) || any(isinf(history)))
+	{
 		found = false;
+		DIAG(5);
+	}
+	if (found)
+	{
+		DIAG(4);
+		if (history.a > 100.0)
+			DIAG(6);
+	}
+	if (fog_haze.x > 0.0)
+		DIAG(12);
 	if (hidden && found)
 	{
+		DIAG(3);
 		imageStore(fog_scattering, cell, history);
 		return;
 	}
@@ -369,14 +394,19 @@ void main()
 	float wake = snow_wake_density(world);
 	float extinction = haze + ground + clouds + wake;
 
+	if (clouds > 0.0)
+		DIAG(13);
 	vec4 result = vec4(0.0);
 	if (extinction > 1e-7)
 	{
+		DIAG(7);
 		vec3 direction = normalize(world);
 		// the light of the sky and the sun, held back by the shadows
 		// the scenery around holds back the sky and the key light (tunnels, under bridges: gfx.skyvisibility.fog)
 		vec2 skyoccl = (sky_occlusion_origin.w > 1.5) ? sky_occlusion_world(world, vec3(0.0)) : vec2(1.0);
 		float sunlit = cloud_shadow(world) * skyoccl.y;
+		if (sunlit > 0.0)
+			DIAG(8);
 		if (options.z > 0.5 && sunlit > 0.0)
 		{
 			// two points of the segment, one in each half: a shaft of light no longer comes and goes with the one point sampled
@@ -421,10 +451,17 @@ void main()
 			light += lamps * (0.25 * options.y);
 		}
 		result = vec4(light * fog_haze.w * extinction, extinction);
+		if (all(lessThanEqual(result.rgb, vec3(0.0))))
+			DIAG(9);
 	}
 
 	if ((share < 1.0) && found)
+	{
 		result = mix(history, result, share);
+		DIAG(11);
+	}
+	if (result.a > 100.0)
+		DIAG(10);
 	if (any(isnan(result)))
 		result = vec4(0.0);
 	// within the half floats of the volume: an infinity would stay in the history for good

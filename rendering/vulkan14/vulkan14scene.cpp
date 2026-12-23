@@ -1119,6 +1119,7 @@ void vulkan14_renderer::destroy_scene()
 	scene.headlight_shadow_empty.reset();
 	scene.depth_empty.reset();
 	scene.weather_horizon.destroy();
+	scene.weather.fog_diag.destroy();
 	scene.pick_controls = {};
 	scene.pick_scenery = {};
 	scene.cursor = {};

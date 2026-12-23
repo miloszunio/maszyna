@@ -671,12 +671,17 @@ template <class Context> void draw_fog(Context &ctx, weather_frame const &Frame,
 		block.occlusion_projection_view = Frame.pyramid.projection_view();
 		block.occlusion = glm::vec4{static_cast<float>(fogLevel + 1), Projection[3][2], 0.f, 0.f};
 	}
-	if (auto const slice{ctx.ring.allocate(sizeof(block), ctx.device.caps().limits.minUniformBufferOffsetAlignment)}; slice)
+	if ((weather.fog_diag.handle() == VK_NULL_HANDLE) && weather.fog_diag.create(ctx.memory, sizeof(std::uint32_t) * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, vk14::memory_kind::readback, "fog diag") && (weather.fog_diag.mapped() != nullptr))
+	{
+		std::memset(weather.fog_diag.mapped(), 0, sizeof(std::uint32_t) * 16);
+		vk14::weatherDiag().fogcells = reinterpret_cast<std::uint32_t const *>(weather.fog_diag.mapped());
+	}
+	if (auto const slice{ctx.ring.allocate(sizeof(block), ctx.device.caps().limits.minUniformBufferOffsetAlignment)}; slice && (weather.fog_diag.handle() != VK_NULL_HANDLE))
 	{
 		std::memcpy(slice.data, &block, sizeof(block));
 		weather.inject.run(commands,
 		                   {vk14::storage_image(result.view()), vk14::image_descriptor(ctx.sampling.clamp_linear, history.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL), vk14::buffer_descriptor(slice.buffer, slice.offset, sizeof(block)),
-		                    Frame.pyramiddescriptor},
+		                    Frame.pyramiddescriptor, vk14::buffer_descriptor(weather.fog_diag.handle(), 0, sizeof(std::uint32_t) * 16)},
 		                   groups(weather.fog_grid.x), groups(weather.fog_grid.y), static_cast<std::uint32_t>(weather.fog_grid.z));
 	}
 	else
