@@ -46,6 +46,7 @@ http://mozilla.org/MPL/2.0/.
 #include "utilities/color.h"
 #include "rendering/common/skincache.h"
 #include "rendering/common/snowwakeview.h"
+#include "rendering/vulkan14/vulkan14weatherdiag.h"
 
 #include <chrono>
 
@@ -1930,6 +1931,12 @@ void vulkan14_renderer::render_viewport(std::size_t const Index)
 			render_weather_view(OpenGLMatrices.data(GL_PROJECTION), glm::mat4{m_colorpass.pass_camera.modelview()}, m_colorpass.pass_camera.position(), fogtarget, (m_cablamplit && clustered) ? m_cablamps : 0);
 		}
 		m_weatherstate.setup_pass(vp.main, fogtarget);
+		if (vp.main)
+		{
+			auto &diag{vk14::weatherDiag()};
+			++diag.mainpasses;
+			diag.volumeon += (m_weatherstate.block().fog_volume_params.x > 0.5f) ? 1 : 0;
+		}
 		upload_weather_block();
 	}
 
