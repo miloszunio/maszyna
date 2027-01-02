@@ -255,6 +255,12 @@ existing data.
   or `W`, as the EU04's) has no control reservoir and goes by the auxiliary one, which drops as the brake applies, so an
   applied one counts as acting. Notices: AI multiple-unit locomotive pairs, light ET40s (and EMUs whose every car is
   powered, without induction motors) brake with the train brake. Needs: nothing.
+- **A train doesn't wait at a stop for the passengers of a vehicle whose doors have no voltage to open** (found in #1725). A
+  unit hauled dead (the parameter `H` of its couplings, with the battery off) had passengers to get on or off like the
+  others, its doors couldn't open, and the AI stood at the stop for good; the hint to wait for them stayed for the player.
+  Now they aren't waited for: they stay where they are, and get on or off if the doors get their voltage before the train
+  leaves. Doors left open without the voltage, and those opened by hand, are waited for as before. Notices: trains with a
+  timetable which haul a dead unit whose `.fiz` has `DoorMaxShiftL` or `DoorMaxShiftR`, such as the 36WEa. Needs: nothing.
 - **A standing AI train takes the end of the track for a stop, as a moving one does** (#857). With nothing else ahead it draws up
   towards the end, unless that is close. Before, it could stand for good where the last track began within some 11 m of it, as
   behind a short derailer opened again. Needs: nothing.

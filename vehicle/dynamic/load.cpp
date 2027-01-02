@@ -86,6 +86,8 @@ float TDynamicObject::LoadExchangeTime() const {
     auto const baseexchangetime { m_exchange.unload_count / physics->UnLoadSpeed + m_exchange.load_count / physics->LoadSpeed };
     auto const nominalexchangespeedfactor { ( m_exchange.platforms == 3 ? 2.f : 1.f ) };
     auto const actualexchangespeedfactor { LoadExchangeSpeed() };
+    // closed doors without the voltage they work on, as in a unit hauled dead, can't open: there's no exchange to wait for
+    if( actualexchangespeedfactor == 0.f && false == physics->doors_powered() ) { return 0.f; }
 
     return baseexchangetime / ( actualexchangespeedfactor > 0.f ? actualexchangespeedfactor : nominalexchangespeedfactor );
 }
