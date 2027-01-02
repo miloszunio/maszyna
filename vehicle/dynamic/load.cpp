@@ -86,10 +86,18 @@ float TDynamicObject::LoadExchangeTime() const {
     auto const baseexchangetime { m_exchange.unload_count / physics->UnLoadSpeed + m_exchange.load_count / physics->LoadSpeed };
     auto const nominalexchangespeedfactor { ( m_exchange.platforms == 3 ? 2.f : 1.f ) };
     auto const actualexchangespeedfactor { LoadExchangeSpeed() };
-    // closed doors without the voltage they work on, as in a unit hauled dead, can't open: there's no exchange to wait for
-    if( actualexchangespeedfactor == 0.f && false == physics->doors_powered() ) { return 0.f; }
 
     return baseexchangetime / ( actualexchangespeedfactor > 0.f ? actualexchangespeedfactor : nominalexchangespeedfactor );
+}
+
+// calculates time the train should wait for the current load change
+float TDynamicObject::LoadExchangeWaitTime() const {
+
+    // with the battery off, as in a unit hauled dead, the doors which work on its voltage don't open, and the change can't begin. a
+    // voltage gone with the battery on may be back in a moment, so the change is waited for then
+    auto const candooropen { physics->doors_powered() || physics->lowVoltage.IsBatteryOn() };
+
+    return LoadExchangeSpeed() > 0.f || candooropen ? LoadExchangeTime() : 0.f;
 }
 
 // calculates current load exchange rate

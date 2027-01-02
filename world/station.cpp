@@ -62,7 +62,8 @@ passengerStops( Mtable::TTrainParameters const &Schedule ) {
     return stops;
 }
 
-// exchanges load of a single vehicle; returns: time needed for the exchange, or 0 if the vehicle takes no part in it
+// exchanges load of a single vehicle; returns: time to wait for the exchange, or 0 if the vehicle takes no part in it
+// or can't open its doors
 float
 exchangeVehicleLoad( TDynamicObject &Vehicle, StopKind const &Stop ) {
 
@@ -105,7 +106,7 @@ exchangeVehicleLoad( TDynamicObject &Vehicle, StopKind const &Stop ) {
     if( unloadcount > 0 || loadcount > 0 ) {
 
         Vehicle.LoadExchange( unloadcount, loadcount, Stop.platform );
-        return Vehicle.LoadExchangeTime();
+        return Vehicle.LoadExchangeWaitTime();
     }
     return 0.f;
 }

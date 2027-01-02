@@ -74,7 +74,7 @@ void TDynamicObject::LoadExchange(int const Disembark, int const Embark, int con
 {
 	exchange() = {Disembark, Embark};
 }
-float TDynamicObject::LoadExchangeTime() const { return 1.f; }
+float TDynamicObject::LoadExchangeWaitTime() const { return 1.f; }
 
 TEST_CASE("station: everybody gets off at the last stop of the timetable, and nobody gets on")
 {

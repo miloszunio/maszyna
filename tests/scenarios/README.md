@@ -974,6 +974,10 @@ MaSzyna-EU07/maszyna#64). The checks are those of the timetable cases; the train
 Przystanek and on (20 km/h after 79 s, the stop after 220 s and 1405 m). Without the `H` the Vectron,
 which applies the emergency brake while none of its cabs is active, empties the brake pipe of the train
 in two seconds, both locomotives stand with their brake cylinders full and the train never moves.
+
+`36wea_td_hauls_dead_unit` is the same with units: a 36WEa hauls another one, dead (`H` after each of its couplings). The dead one
+has doors and passengers to exchange at Stacja1, but no battery to open them with, and the driver once waited for them for good.
+The train reaches 20 km/h after 84 s.
 `eu07_td_hauls_dead_vectron_cold` (fragment `td_cold_timetable.scn`) is the same train from a cold start:
 trainset velocity 0, so both locomotives stand braked (brake pipe at 3.5 bar, batteries off, the spring
 brake of the Vectron switched on), and `event0` of the track gives the driver `Obey_train`, once. The EU07

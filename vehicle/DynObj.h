@@ -940,9 +940,11 @@ private:
     void LoadExchange( int const Disembark, int const Embark, int const Platforms );
     // calculates time needed to complete current load change, using specified platforms
     float LoadExchangeTime( int const Platforms );
-    // calculates time needed to complete current load change, using previously specified platforms. none while the doors are
-    // closed and have no voltage to open
+    // calculates time needed to complete current load change, using previously specified platforms
     float LoadExchangeTime() const;
+    // calculates time the train should wait for the current load change: none if it can't go on, as no door on the side of the
+    // platform is open and the battery the doors need is off
+    float LoadExchangeWaitTime() const;
     // calculates current load exchange factor, where 1 = nominal rate, higher = faster
     float LoadExchangeSpeed() const;
     void LoadUpdate();

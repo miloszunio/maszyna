@@ -6,8 +6,8 @@
 #include <string>
 #include <string_view>
 
-// the time the exchange of the passengers of a vehicle still takes (TDynamicObject::LoadExchangeTime()), for which its train waits
-// at a stop: a unit hauled dead has no voltage to open its doors with, and held the train there for good
+// how long a train waits at a stop for the passengers of a vehicle (TDynamicObject::LoadExchangeWaitTime()): a unit hauled dead has
+// no battery to open its doors with, and held the train there for good
 
 namespace {
 
@@ -26,7 +26,7 @@ constexpr int bothPlatforms{3};
 
 } // namespace
 
-TEST_CASE("load exchange: closed doors without the voltage they work on leave nothing to wait for")
+TEST_CASE("load exchange: doors which need the battery leave nothing to wait for with it off")
 {
 	test::Cab made{std::string{unit} + std::string{poweredDoors}};
 	auto &vehicle{made.vehicle()};
@@ -35,18 +35,22 @@ TEST_CASE("load exchange: closed doors without the voltage they work on leave no
 	REQUIRE(physics.Doors.voltage == 24.f);
 
 	// nobody gets on or off
+	physics.lowVoltage.SetBatteryOnForTest(true);
 	physics.lowVoltage.Set24vAvailableForTest(true);
-	CHECK(vehicle.LoadExchangeTime() == 0.f);
+	CHECK(vehicle.LoadExchangeWaitTime() == 0.f);
 
 	// ten passengers at five a second, through the doors of both sides; the doors are still to open
 	vehicle.LoadExchange(0, 10, bothPlatforms);
-	CHECK(vehicle.LoadExchangeTime() == doctest::Approx(1.f));
+	CHECK(vehicle.LoadExchangeWaitTime() == doctest::Approx(1.f));
 
+	// the voltage gone with the battery on may be back in a moment
 	physics.lowVoltage.Set24vAvailableForTest(false);
-	CHECK(vehicle.LoadExchangeTime() == 0.f);
+	CHECK(vehicle.LoadExchangeWaitTime() == doctest::Approx(1.f));
 
-	// the passengers stay on the platform: they get on once the unit has its voltage
-	physics.lowVoltage.Set24vAvailableForTest(true);
+	physics.lowVoltage.SetBatteryOnForTest(false);
+	CHECK(vehicle.LoadExchangeWaitTime() == 0.f);
+	// the exchange isn't over, though: the vehicle is still counted on the main thread, where a model of a load can be loaded
+	// (exchangesLoad() of vehicle/dynamic/vehicletable.cpp)
 	CHECK(vehicle.LoadExchangeTime() == doctest::Approx(1.f));
 }
 
@@ -57,8 +61,9 @@ TEST_CASE("load exchange: a door left open without the voltage lets the passenge
 	auto &physics{made.physics()};
 	vehicle.LoadExchange(0, 10, bothPlatforms);
 	physics.Doors.instances[VehicleSide::left].is_open = true;
+	physics.lowVoltage.SetBatteryOnForTest(false);
 	REQUIRE_FALSE(physics.doors_powered());
-	CHECK(vehicle.LoadExchangeTime() == doctest::Approx(2.f)); // through one side
+	CHECK(vehicle.LoadExchangeWaitTime() == doctest::Approx(2.f)); // through one side
 }
 
 TEST_CASE("load exchange: doors opened by hand need no voltage")
@@ -66,6 +71,7 @@ TEST_CASE("load exchange: doors opened by hand need no voltage")
 	test::Cab made{std::string{unit} + std::string{manualDoors}};
 	auto &vehicle{made.vehicle()};
 	REQUIRE(made.physics().Doors.voltage == 0.f);
+	made.physics().lowVoltage.SetBatteryOnForTest(false);
 	vehicle.LoadExchange(0, 10, bothPlatforms);
-	CHECK(vehicle.LoadExchangeTime() == doctest::Approx(1.f));
+	CHECK(vehicle.LoadExchangeWaitTime() == doctest::Approx(1.f));
 }

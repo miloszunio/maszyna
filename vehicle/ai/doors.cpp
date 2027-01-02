@@ -263,7 +263,7 @@ TController::check_load_exchange() {
     // waiting time before going on (e.g. at a passenger stop)
     auto const *vehicle { pVehicles[ VehicleEnd::front ] };
     while( vehicle != nullptr ) {
-        auto const vehicleexchangetime { vehicle->LoadExchangeTime() };
+        auto const vehicleexchangetime { vehicle->LoadExchangeWaitTime() };
         DoesAnyDoorNeedOpening |= vehicleexchangetime > 0 && vehicle->LoadExchangeSpeed() == 0;
         ExchangeTime = std::max( ExchangeTime, vehicleexchangetime );
         vehicle = vehicle->Next();
